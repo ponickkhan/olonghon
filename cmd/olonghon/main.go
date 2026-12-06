@@ -15,6 +15,7 @@ import (
 
 	"github.com/ponickkhan/olonghon/action"
 	"github.com/ponickkhan/olonghon/internal/httpapi"
+	"github.com/ponickkhan/olonghon/internal/stackcli"
 	"github.com/ponickkhan/olonghon/sandbox"
 )
 
@@ -135,8 +136,10 @@ func main() {
 		err = selfTest()
 	} else if len(os.Args) >= 2 && os.Args[1] == "serve" {
 		err = serve(os.Args[2:])
+	} else if len(os.Args) >= 2 && os.Args[1] == "stack" {
+		err = stackcli.Run(os.Args[2:])
 	} else {
-		fmt.Fprintln(os.Stderr, "Usage: olonghon self-test | serve [--state DIR] [--port PORT] [--lose-first-reply]")
+		fmt.Fprintln(os.Stderr, "Usage: olonghon self-test | serve [--state DIR] [--port PORT] [--lose-first-reply] | stack [--role all|api|worker] [--port PORT]")
 		os.Exit(2)
 	}
 	if err != nil {

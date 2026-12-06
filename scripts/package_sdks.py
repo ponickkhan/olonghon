@@ -24,25 +24,32 @@ def build(output):
 
         runtime = stage / "python" / "olonghon_sdk" / "runtime"
         runtime.mkdir()
+        modules = set()
         for system in ("darwin", "linux", "windows"):
             for arch in ("amd64", "arm64"):
                 suffix = ".exe" if system == "windows" else ""
                 binary = runtime / f"olonghon-{system}-{arch}{suffix}"
+                target_env = {**os.environ, "GOOS": system, "GOARCH": arch, "CGO_ENABLED": "0"}
+                module_dirs = subprocess.check_output(
+                    ["go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Dir}}{{end}}{{end}}", "./cmd/olonghon"],
+                    cwd=ROOT, env=target_env, text=True)
+                modules.update(line for line in module_dirs.splitlines() if line)
                 subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w",
                                 "-o", str(binary), "./cmd/olonghon"], cwd=ROOT, check=True,
-                               env={**os.environ, "GOOS": system, "GOARCH": arch, "CGO_ENABLED": "0"})
+                               env=target_env)
                 binary.chmod(0o755)
 
         go_root = Path(subprocess.check_output(["go", "env", "GOROOT"], text=True, cwd=ROOT).strip())
         go_license = go_root / "LICENSE"
         if not go_license.is_file():  # Homebrew keeps the license beside libexec.
             go_license = go_root.parent / "LICENSE"
-        licenses = [("Go", go_license)]
-        for module in ("go.etcd.io/bbolt", "golang.org/x/sys"):
-            directory = subprocess.check_output(["go", "list", "-m", "-f", "{{.Dir}}", module],
-                                                cwd=ROOT, text=True).strip()
-            licenses.append((module, Path(directory) / "LICENSE"))
-        (runtime / "NOTICES.txt").write_text("\n\n".join(name + "\n" + path.read_text() for name, path in licenses))
+        notices = ["Go\n" + go_license.read_text()]
+        for entry in sorted(modules):
+            module, directory = entry.split("\t", 1)
+            root = Path(directory)
+            files = sorted([*root.glob("LICENSE*"), *root.glob("NOTICE*")])
+            notices.append("\n".join([module, *(p.read_text() for p in files if p.is_file())]))
+        (runtime / "NOTICES.txt").write_text("\n\n".join(notices))
         shutil.copytree(runtime, stage / "typescript" / "runtime")
 
         subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(output),

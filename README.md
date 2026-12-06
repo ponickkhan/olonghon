@@ -1,6 +1,6 @@
 # Olonghon
 
-Developer preview 0.2.0-alpha.2 · MIT
+Developer preview 0.2.0-alpha.3 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
@@ -44,6 +44,8 @@ JS
 On a fresh sandbox the example prints `unknown verified`. Repeating it returns the verified receipt.
 
 ## Run the shared runtime
+
+With an installed SDK and the shared services running, start the PostgreSQL-backed runtime with `olonghon-sdk stack` (Python) or `npx olonghon-sdk stack` (Node). Use `stack --role=api` to run just the API with PostgreSQL, or `stack --role=worker` to run the Temporal recovery worker.
 
 From the source directory, run `make stack-run` with Go 1.26+, Make and Docker Compose v2. Compose starts PostgreSQL 17 and a persistent Temporal development server. The Go process starts the API and worker. The SDK examples below can connect immediately. Press Ctrl-C to stop the Go process, then run `make stack-down` to stop the services and retain their volumes.
 
