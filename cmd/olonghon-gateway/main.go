@@ -1,0 +1,94 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/ponickkhan/olonghon/action"
+	"github.com/ponickkhan/olonghon/internal/gateway"
+	"github.com/ponickkhan/olonghon/postgres"
+	"github.com/ponickkhan/olonghon/sandbox"
+)
+
+func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		client := &http.Client{Timeout: 3 * time.Second}
+		resp, err := client.Get("http://127.0.0.1:8788/readyz")
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			return errors.New("gateway unready")
+		}
+		return nil
+	}
+	listen := flag.String("listen", "127.0.0.1:8788", "MCP listen address")
+	lose := flag.Bool("lose-first-reply", false, "simulate a lost reply for the first synthetic credit")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	start, cancel := context.WithTimeout(ctx, 15*time.Second)
+	store, err := postgres.Open(start, os.Getenv("OLONGHON_DATABASE_URL"))
+	cancel()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	provider := &postgres.Credits{Store: store}
+	provider.LoseNext.Store(*lose)
+	engine, err := action.New(store, map[string]action.Contract{sandbox.Name: provider}, sandbox.Policy)
+	if err != nil {
+		return err
+	}
+	handler, err := gateway.New(engine, os.Getenv("OLONGHON_GATEWAY_TOKEN"), os.Getenv("OLONGHON_READ_TOKEN"))
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", handler)
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		probe, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if store.Ping(probe) != nil {
+			http.Error(w, "journal unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(listener) }()
+	log.Printf("Olonghon MCP gateway listening on %s", listener.Addr())
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdown); err != nil {
+			return err
+		}
+		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	}
+}
+func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}

@@ -59,7 +59,9 @@ CREATE TABLE IF NOT EXISTS olonghon.migrations(version integer PRIMARY KEY);`)
 	}
 	return &Store{p}, nil
 }
-func (s *Store) Close() error { s.pool.Close(); return nil }
+func (s *Store) Close() error                   { s.pool.Close(); return nil }
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
 func (s *Store) Get(ctx context.Context, key string) (action.Receipt, error) {
 	var r action.Receipt
 	var data []byte

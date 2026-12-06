@@ -19,3 +19,11 @@ jobs:
       - run: make stack-test
       - if: always()
         run: make stack-down
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy/gateway/start.sh
+      - run: python3 tests/gateway.py
+      - if: always()
+        run: docker compose --env-file deploy/gateway/gateway.env -f deploy/gateway/compose.yaml down
