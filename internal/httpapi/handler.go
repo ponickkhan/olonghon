@@ -37,6 +37,7 @@ func reply(w http.ResponseWriter, result action.Receipt, err error) {
 
 func New(e *action.Engine, host string) http.Handler {
 	mux := http.NewServeMux()
+	registerReview(mux, e)
 	mux.HandleFunc("POST /v1/operations", func(w http.ResponseWriter, r *http.Request) {
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {

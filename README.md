@@ -104,6 +104,20 @@ if receipt["status"] == "unknown":
 print(receipt["status"], receipt.get("reference"))
 ```
 
+## Review unresolved operations
+
+From the source checkout, start the embedded runtime with `go run ./cmd/olonghon serve --lose-first-reply`. Open **http://127.0.0.1:8787/review** in a browser. The same view is available on the shared runtime’s API port. The service binds the view to the same local sandbox actor as the REST API.
+
+To put a support ticket in the queue, submit this request in a second terminal against a fresh sandbox. Leave it unresolved for the operator.
+
+```sh
+curl -sS http://127.0.0.1:8787/v1/operations \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"ticket-402","action":"credits.issue.v1","input":{"account":"demo-account","units":25}}'
+```
+
+Refresh the queue, open **ticket-402**, then select **Check provider record**. The receipt shows the requested input and, once verified, the provider reference. Returning to the queue shows the ticket has cleared. Missing evidence leaves an operation in the queue. Conflicting evidence is labeled **Evidence mismatch** for manual investigation. Viewing the queue and opening a receipt read only the journal. Checking the provider performs readback and can update the receipt. It never reissues the action.
+
 ## Bring an action
 
 Implement the Go interface in `action/engine.go`. See `sandbox/credits.go` for a complete adapter and its independently persisted provider ledger.
