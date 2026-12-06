@@ -8,6 +8,10 @@ Olonghon mediates actions proposed by AI agents. The host registers an action co
 
 Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. A successful run prints three PASS lines.
 
+[![Python SDK session showing a lost reply, a verified credit and a replay that returns the same receipt.](docs/demo/verified-replay.png)](docs/demo/README.md)
+
+[Watch the 27-second walkthrough and follow the commands](docs/demo/README.md) · [Download the video (MP4)](docs/demo/credit-walkthrough.mp4?raw=1)
+
 ## Install an SDK
 
 **Python 3.9+** · Run in a virtual environment.
