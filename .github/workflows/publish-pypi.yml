@@ -1,40 +1,113 @@
-name: Publish Python SDK to PyPI
+name: Release the Python and npm SDKs
 
-on: workflow_dispatch
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Rehearse with a published release tag (no uploads to either registry)
+        required: true
+        type: string
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
-  verify:
-    if: github.ref == 'refs/heads/main'
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      python_version: ${{ steps.versions.outputs.python }}
+      node_version: ${{ steps.versions.outputs.node }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Match both SDK manifests to the release tag
+        id: versions
+        shell: python
+        run: |
+          import json, os, pathlib, re, tomllib
+          import subprocess
+          root = pathlib.Path("clients")
+          python = tomllib.loads((root / "python/pyproject.toml").read_text())["project"]
+          node = json.loads((root / "typescript/package.json").read_text())
+          tag = os.environ["RELEASE_TAG"]
+          match = re.fullmatch(r"v(\d+\.\d+\.\d+)(?:-(alpha|beta|rc)\.(\d+))?", tag)
+          if not match:
+              raise SystemExit(f"Expected a stable, alpha, beta or rc release tag, got {tag!r}")
+          version, stage, serial = match.groups()
+          expected = version + ({"alpha": "a", "beta": "b", "rc": "rc"}[stage] + serial if stage else "")
+          if python["name"] != "olonghon-sdk" or node["name"] != "olonghon-sdk":
+              raise SystemExit("Expected olonghon-sdk in both package manifests")
+          if node["version"] != tag[1:] or python["version"] != expected:
+              raise SystemExit(f"Expected npm {tag[1:]} and PyPI {expected} in the tagged manifests")
+          if os.environ["GITHUB_EVENT_NAME"] == "release":
+              head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+              if head != os.environ["GITHUB_SHA"]:
+                  raise SystemExit("The tag moved after the release event")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"node={node['version']}\npython={expected}", file=out)
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Build the wheel and tarball from the tagged commit
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          python scripts/package_sdks.py dist
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sdk-packages-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  test:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.13'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Run the installed self-tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+          merge-multiple: true
+      - name: Run installed self-tests on both packages
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WHEEL: olonghon_sdk-0.2.0a3-py3-none-any.whl
-          TARBALL: olonghon-sdk-0.2.0-alpha.3.tgz
         run: |
-          gh release download v0.2.0-alpha.3 --repo "$GITHUB_REPOSITORY" --pattern "$WHEEL" --pattern "$TARBALL"
-          python -c 'import hashlib, os, pathlib; assert hashlib.sha256(pathlib.Path(os.environ["WHEEL"]).read_bytes()).hexdigest() == "941ff6efb11eda39aa30fb7b6580d1eb32540745029eddd61eda26ec57d4e954"; assert hashlib.sha256(pathlib.Path(os.environ["TARBALL"]).read_bytes()).hexdigest() == "33a17e98f7f8a71461713e370b1548806f8931fe1cb3af89554d87c3f35e4980"'
-          python -m pip install --no-index "./$WHEEL"
+          python -m pip install --no-index dist/*.whl
           olonghon-sdk self-test
           python -m olonghon_sdk self-test
-          npm install --offline --ignore-scripts --no-audit --no-fund "./$TARBALL"
+          npm install --offline --ignore-scripts --no-audit --no-fund ./dist/*.tgz
           npx --offline olonghon-sdk self-test
           npx --offline olonghon-sdk stack --help
       - name: Verify concurrent claims across both installed runtimes
@@ -44,20 +117,92 @@ jobs:
           python tests/packaged_postgres.py
 
   publish:
-    needs: verify
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: pypi
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    needs: [build, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        registry: [pypi, npm]
+    runs-on: ubuntu-24.04
+    environment: ${{ matrix.registry }}
     permissions:
       contents: read
       id-token: write
     steps:
-      - name: Fetch and verify the released wheel
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/registry_artifact.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+          merge-multiple: true
+      - name: Rehearse the registry credential exchange without uploading
+        if: github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ github.token }}
+          REGISTRY: ${{ matrix.registry }}
+        shell: python
         run: |
-          mkdir dist
-          gh release download v0.2.0-alpha.3 --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'olonghon_sdk-0.2.0a3-py3-none-any.whl'
-          echo '941ff6efb11eda39aa30fb7b6580d1eb32540745029eddd61eda26ec57d4e954  dist/olonghon_sdk-0.2.0a3-py3-none-any.whl' | sha256sum --check
-      - name: Publish using GitHub's identity
+          import json, os
+          from urllib.request import Request, urlopen
+          registry = os.environ["REGISTRY"]
+          audience = "pypi" if registry == "pypi" else "npm:registry.npmjs.org"
+          request = Request(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=" + audience,
+                            headers={"Authorization": "bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+          with urlopen(request, timeout=30) as response:
+              identity = json.load(response)["value"]
+          if registry == "pypi":
+              exchange = Request("https://pypi.org/_/oidc/mint-token", method="POST",
+                                 data=json.dumps({"token": identity}).encode(),
+                                 headers={"Content-Type": "application/json"})
+          else:
+              exchange = Request("https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/olonghon-sdk",
+                                 method="POST", headers={"Authorization": "Bearer " + identity})
+          with urlopen(exchange, timeout=30) as response:
+              if not json.load(response).get("token"):
+                  raise SystemExit("Registry returned no credential")
+          print(f"{registry} accepted the workflow identity.")
+      - name: Check the registry for this exact artifact
+        if: github.event_name == 'release'
+        id: registry
+        env:
+          REGISTRY: ${{ matrix.registry }}
+          PYTHON_VERSION: ${{ needs.build.outputs.python_version }}
+          NODE_VERSION: ${{ needs.build.outputs.node_version }}
+        run: |
+          case "$REGISTRY" in
+            pypi)
+              file="dist/olonghon_sdk-${PYTHON_VERSION}-py3-none-any.whl"
+              mkdir wheel
+              cp "$file" wheel/
+              status=$(python3 scripts/registry_artifact.py pypi "$PYTHON_VERSION" "$file")
+              ;;
+            npm)
+              status=$(python3 scripts/registry_artifact.py npm "$NODE_VERSION" "dist/olonghon-sdk-${NODE_VERSION}.tgz")
+              ;;
+          esac
+          echo "$REGISTRY artifact: $status"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Publish the tested wheel using PyPI trusted publishing
+        if: matrix.registry == 'pypi' && steps.registry.outputs.status == 'absent'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: wheel/
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: matrix.registry == 'npm' && steps.registry.outputs.status == 'absent'
+        with:
+          node-version: '24'
+      - name: Publish the tested tarball using npm trusted publishing
+        if: matrix.registry == 'npm' && steps.registry.outputs.status == 'absent'
+        run: npm publish dist/*.tgz --registry=https://registry.npmjs.org --access public --tag latest --provenance --ignore-scripts
+
+  fresh-installs:
+    needs: [build, test, publish]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' && needs.test.result == 'success' &&
+          (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    uses: ./.github/workflows/verify-published.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
