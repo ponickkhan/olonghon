@@ -1,13 +1,20 @@
 name: Cut an Olonghon release
-run-name: ${{ inputs.preview && 'Preview' || 'Cut' }} Olonghon ${{ inputs.version }}
+run-name: ${{ inputs.preview && 'Preview' || 'Cut' }} Olonghon ${{ inputs.channel == 'alpha' && 'next alpha' || inputs.version }}
 
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: Choose alpha to calculate the next prerelease, or exact to supply a version
+        type: choice
+        options:
+          - exact
+          - alpha
+        default: exact
       version:
-        description: Release version, for example 0.2.0-alpha.6 or 1.0.0
+        description: Version for exact releases (leave empty for alpha)
         type: string
-        required: true
+        required: false
       preview:
         description: Preview the cut and rehearse the current published SDKs without uploading
         type: boolean
@@ -41,11 +48,25 @@ jobs:
       - name: Prepare version commit and annotated tag
         id: prepare
         env:
+          CHANNEL: ${{ inputs.channel }}
           VERSION: ${{ inputs.version }}
           PREVIEW: ${{ inputs.preview }}
         run: |
+          # Resolve from the dispatched commit so a rerun calculates the same tag.
+          current=$(jq -er .version clients/typescript/package.json)
+          case "$CHANNEL" in
+            alpha)
+              [[ -z "$VERSION" ]] || { echo "Leave Version empty for automatic alpha releases" >&2; exit 1; }
+              VERSION=$(python3 scripts/release_version.py next-alpha "$current")
+              ;;
+            exact)
+              [[ -n "$VERSION" ]] || { echo "Enter a version for an exact release" >&2; exit 1; }
+              ;;
+            *) echo "Unknown release channel: $CHANNEL" >&2; exit 1 ;;
+          esac
           tag=$(python3 scripts/release_version.py tag "$VERSION")
-          echo "current_tag=v$(jq -er .version clients/typescript/package.json)" >> "$GITHUB_OUTPUT"
+          echo "Release version: $tag (from v$current, channel $CHANNEL)"
+          echo "current_tag=v$current" >> "$GITHUB_OUTPUT"
           marker="Olonghon release $tag (Actions run $GITHUB_RUN_ID)"
           if git show-ref --verify --quiet "refs/tags/$tag"; then
             # Resume only this run's atomic push if GitHub Release creation was interrupted.

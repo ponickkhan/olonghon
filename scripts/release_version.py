@@ -20,6 +20,13 @@ def versions(value):
     return value.removeprefix("v"), python, (int(major), int(minor), int(patch), rank, int(serial or 0))
 
 
+def next_alpha(current):
+    _, _, (major, minor, patch, stage, serial) = versions(current)
+    if stage == STAGES["alpha"][0]:
+        return f"{major}.{minor}.{patch}-alpha.{serial + 1}"
+    return f"{major}.{minor}.{patch + 1}-alpha.1"
+
+
 def update(value):
     node_file = Path("clients/typescript/package.json")
     python_file = Path("clients/python/pyproject.toml")
@@ -48,7 +55,9 @@ if __name__ == "__main__":
     command, version = sys.argv[1:]
     if command == "tag":
         print("v" + versions(version)[0])
+    elif command == "next-alpha":
+        print(next_alpha(version))
     elif command == "update":
         update(version)
     else:
-        raise SystemExit("Expected tag or update")
+        raise SystemExit("Expected tag, next-alpha or update")
