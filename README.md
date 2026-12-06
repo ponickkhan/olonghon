@@ -35,7 +35,7 @@ pip install olonghon-sdk
 Install the typed JavaScript client in your application (Node 18+).
 
 ```sh
-npm install https://github.com/ponickkhan/olonghon/releases/download/v0.2.0-alpha.1/olonghon-sdk-0.2.0-alpha.1.tgz
+npm install olonghon-sdk
 ```
 
 Start a local runtime with the same CLI binary using `serve --lose-first-reply` in place of `self-test`. With Go, use the following command.
