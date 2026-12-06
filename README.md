@@ -1,6 +1,6 @@
 # Olonghon
 
-Developer preview 0.2.0-alpha.4 · MIT
+Developer preview 0.2.0-alpha.5 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
