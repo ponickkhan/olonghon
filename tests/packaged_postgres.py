@@ -26,29 +26,34 @@ def api(command):
                 os.killpg(process.pid, signal.SIGTERM)
 
 
+def concurrent_operation(first, second):
+    operation = "package-test-" + uuid.uuid4().hex
+    inputs = {"account": "demo-account", "units": 25}
+    gate = Barrier(32, timeout=30)
+
+    def submit(i):
+        gate.wait()
+        return (first, second)[i % 2].submit(operation, "credits.issue.v1", inputs)
+
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        receipts = list(pool.map(submit, range(32)))
+    assert all(r["id"] == operation and r["status"] in ("unknown", "verified") for r in receipts)
+    key = hashlib.sha256(("demo-agent\0" + operation).encode()).hexdigest()
+    receipt = first.get(operation)
+    assert receipt == second.get(operation) and receipt["status"] == "verified"
+    assert receipt["reference"] == "credit-" + key
+    try:
+        second.submit(operation, "credits.issue.v1", {**inputs, "units": 26})
+    except OlonghonError as exc:
+        assert exc.status == 409
+    else:
+        raise AssertionError("changed input accepted")
+    return key
+
+
 def main():
     with api([sys.executable, "-m", "olonghon_sdk"]) as first, api(["node", "node_modules/olonghon-sdk/cli.js"]) as second:
-        operation = "package-test-" + uuid.uuid4().hex
-        inputs = {"account": "demo-account", "units": 25}
-        gate = Barrier(32, timeout=30)
-
-        def submit(i):
-            gate.wait()
-            return (first, second)[i % 2].submit(operation, "credits.issue.v1", inputs)
-
-        with ThreadPoolExecutor(max_workers=32) as pool:
-            receipts = list(pool.map(submit, range(32)))
-        assert all(r["id"] == operation and r["status"] in ("unknown", "verified") for r in receipts)
-        key = hashlib.sha256(("demo-agent\0" + operation).encode()).hexdigest()
-        receipt = first.get(operation)
-        assert receipt == second.get(operation) and receipt["status"] == "verified"
-        assert receipt["reference"] == "credit-" + key
-        try:
-            second.submit(operation, "credits.issue.v1", {**inputs, "units": 26})
-        except OlonghonError as exc:
-            assert exc.status == 409
-        else:
-            raise AssertionError("changed input accepted")
+        key = concurrent_operation(first, second)
         count = subprocess.check_output(
             ["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "olonghon", "-d", "olonghon", "-Atc",
              f"SELECT count(*) FROM olonghon.sandbox_credits WHERE provider_key='{key}'"],
