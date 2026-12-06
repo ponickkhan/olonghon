@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "olonghon-sdk"
-version = "0.2.0a6"
+version = "0.2.0a7"
 description = "Python client for the Olonghon developer preview"
 readme = "README.md"
 requires-python = ">=3.9"
