@@ -71,8 +71,10 @@ func (s *Store) Get(ctx context.Context, key string) (action.Receipt, error) {
 	return r, err
 }
 func (s *Store) Claim(ctx context.Context, actor, key string, r action.Receipt) (action.Receipt, bool, error) {
+	// A replay conflicts on both the derived key and (actor, operation_id).
+	// Let either unique index resolve concurrent inserts before reading the winner.
 	tag, err := s.pool.Exec(ctx, `INSERT INTO olonghon.operations(op_key,actor,operation_id,action_name,canonical_input,status)
-VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(op_key) DO NOTHING`, key, actor, r.ID, r.Action, []byte(r.Input), r.Status)
+VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, key, actor, r.ID, r.Action, []byte(r.Input), r.Status)
 	if err != nil {
 		return action.Receipt{}, false, err
 	}
