@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_DB: olonghon
+      POSTGRES_USER: olonghon
+      POSTGRES_PASSWORD: local-demo
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - journal:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "olonghon", "-d", "olonghon"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  temporal:
+    image: temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--headless", "--db-filename", "/home/temporal/history.db"]
+    ports:
+      - "127.0.0.1:57233:7233"
+    volumes:
+      - history:/home/temporal
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  journal:
+  history:

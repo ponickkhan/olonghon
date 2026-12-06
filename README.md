@@ -1,0 +1,166 @@
+# Olonghon
+
+Developer preview 0.2.0-alpha.1 · MIT
+
+Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
+
+## Try Olonghon in one minute
+
+With Go 1.26+ installed, run the real recovery self-test from any directory.
+
+```sh
+go run github.com/ponickkhan/olonghon/cmd/olonghon@v0.2.0-alpha.1 self-test
+```
+
+The test simulates a lost reply, reopens the journal, and verifies that exactly one synthetic credit was applied. It runs entirely on your machine after the initial download.
+
+**Prebuilt CLI.** Download the binary for your system from the [GitHub release](https://github.com/ponickkhan/olonghon/releases/tag/v0.2.0-alpha.1). The release includes SHA-256 checksums. For example, on an Apple Silicon Mac:
+
+```sh
+curl -fLO https://github.com/ponickkhan/olonghon/releases/download/v0.2.0-alpha.1/olonghon-darwin-arm64
+chmod +x olonghon-darwin-arm64
+./olonghon-darwin-arm64 self-test
+```
+
+On Linux, select the matching `linux-amd64` or `linux-arm64` asset and use the same steps. On an Intel Mac use `darwin-amd64`. On Windows x64 run `.\olonghon-windows-amd64.exe self-test`.
+
+## Install an SDK
+
+Install the Python client in a virtual environment (Python 3.9+).
+
+```sh
+python -m pip install https://github.com/ponickkhan/olonghon/releases/download/v0.2.0-alpha.1/olonghon_sdk-0.2.0a1-py3-none-any.whl
+```
+
+Install the typed JavaScript client in your application (Node 18+).
+
+```sh
+npm install https://github.com/ponickkhan/olonghon/releases/download/v0.2.0-alpha.1/olonghon-sdk-0.2.0-alpha.1.tgz
+```
+
+Start a local runtime with the same CLI binary using `serve --lose-first-reply` in place of `self-test`. With Go, use the following command.
+
+```sh
+go run github.com/ponickkhan/olonghon/cmd/olonghon@v0.2.0-alpha.1 serve --lose-first-reply
+```
+
+In a second terminal, use the Python example below or run this JavaScript from the directory where you installed the package.
+
+```sh
+node --input-type=module <<'JS'
+import { Olonghon } from 'olonghon-sdk';
+const client = new Olonghon();
+const receipt = await client.submit('first-credit', 'credits.issue.v1', {account: 'demo-account', units: 25});
+console.log(receipt.status, (await client.reconcile(receipt.id)).status);
+JS
+```
+
+On a fresh sandbox the example prints `unknown verified`. Repeating it returns the verified receipt.
+
+## Run the shared runtime
+
+From the source directory, run `make stack-run` with Go 1.26+, Make and Docker Compose v2. Compose starts PostgreSQL 17 and a persistent Temporal development server. The Go process starts the API and worker. The SDK examples below can connect immediately. Press Ctrl-C to stop the Go process, then run `make stack-down` to stop the services and retain their volumes.
+
+| Component | Responsibility |
+| --- | --- |
+| Go API | Validate the action contract, evaluate host policy and claim the single dispatch opportunity. Serve receipts over REST. |
+| PostgreSQL | Bind actor and operation ID to canonical input, persist the decision and coordinate concurrent API processes. |
+| Temporal worker | Recheck uncertain provider outcomes after crashes. Retry readback up to eight times within three minutes. |
+| Python and TypeScript clients | Submit stable operation IDs, read receipts and request reconciliation. Both use the same REST contract. |
+
+To run the API and worker independently, start `make stack-up`, then run `go run ./cmd/olonghon-stack --role=api` and `go run ./cmd/olonghon-stack --role=worker` in separate terminals. The API can accept intents while the worker is offline. An unknown operation becomes eligible for background readback after two seconds. A stable Temporal workflow ID makes a repeated handoff safe. The workflow carries operation identifiers. Canonical action input stays in the journal.
+
+The local API listens on 127.0.0.1 port 8787. The local PostgreSQL and Temporal ports are 55432 and 57233. Override the runtime connections with `OLONGHON_DATABASE_URL`, `OLONGHON_TEMPORAL_ADDRESS` and `OLONGHON_TEMPORAL_NAMESPACE`. Use one dedicated namespace per independent journal. The Compose profile uses development credentials, a single sandbox principal and a separate synthetic credit ledger in the same PostgreSQL database. Every provider mutation commits in its own transaction. Tenant authentication, credential isolation and a production Temporal deployment are deployment work.
+
+## Run the embedded self-test
+
+With Go 1.26 or later, run this from the source directory. Go downloads the pinned dependencies on first use.
+
+```sh
+go run ./cmd/olonghon self-test
+```
+
+The demo issues 25 fictional service credits. The provider records them and loses its reply. The runtime reports `unknown`. The test reopens both databases, verifies the effect using the provider’s record, replays the request, rejects a changed amount under the original ID and denies a new over-limit operation. It checks the provider’s final ledger contains one effect. It uses a temporary directory and needs no accounts, credentials, LLM or running services.
+
+## Use a client
+
+For the embedded profile, start the single-principal local service. If the shared runtime is already running, go directly to the examples. The flag injects one lost reply after the first new allowed operation commits.
+
+```sh
+go run ./cmd/olonghon serve --lose-first-reply
+```
+
+In another terminal, run either example from the same source directory.
+
+```sh
+PYTHONPATH=clients/python python3 examples/credit.py
+node examples/credit.mjs
+```
+
+Both examples use the same operation ID and input. Running the second example reuses the first receipt. Use a new ID for a genuinely new business intent. After a client transport error, retain the original ID and inputs. The default server persists state in `.olonghon/` and listens on 127.0.0.1 port 8787. The `--state` and `--port` options override those defaults.
+
+For use in another application, install the client from its local source directory with `python3 -m pip install ./clients/python` or `npm install ./clients/typescript`. The Node 18+ ESM client ships with TypeScript declarations. The release also distributes both packages directly through GitHub.
+
+```python
+from olonghon_sdk import Olonghon
+
+client = Olonghon()
+receipt = client.submit("support-ticket-42", "credits.issue.v1",
+                        {"account": "demo-account", "units": 25})
+if receipt["status"] == "unknown":
+    receipt = client.reconcile(receipt["id"])
+print(receipt["status"], receipt.get("reference"))
+```
+
+## Bring an action
+
+Implement the Go interface in `action/engine.go`. See `sandbox/credits.go` for a complete adapter and its independently persisted provider ledger.
+
+| Contract method | Responsibility |
+| --- | --- |
+| Normalize | Validate all fields and produce deterministic JSON for the intended effect. Use integer quantities or another exact representation where appropriate. |
+| Execute | Apply the effect using the supplied stable provider key. Keep credentials in the host. Return an error if the response is uncertain. |
+| Observe | Look up that key at the provider. Return the observed key, provider reference and actual effect fields, or nil if the outcome is unknown. |
+
+Pass versioned action names and your host policy to `action.Open`. Keep a compatible adapter available for operations pending reconciliation. The policy receives the trusted actor, action name and normalized input. In the example it allows a single actor to issue up to 100 units per operation for one account. A repeated denied intent retains its original denial.
+
+```go
+engine, err := action.Open("journal.db", map[string]action.Contract{
+    "credits.issue.v1": provider,
+}, hostPolicy)
+```
+
+The host supplies the actor to `Submit`, `Get` and `Reconcile`. The included HTTP server binds every request to the same sandbox actor. A deployed integration needs its own authenticated identity binding and control over every provider write path. An agent with direct provider credentials can bypass mediation.
+
+## Receipts and recovery
+
+| Status | Meaning |
+| --- | --- |
+| denied | Policy rejected this intent before dispatch. |
+| unknown | Dispatch was durably claimed, but the provider effect is unverified. Reconciliation performs readback only. |
+| verified | The provider returned the expected key and effect fields and a nonempty reference. |
+| needs_review | Provider evidence failed a contract check. Inspect the provider record before taking further action. |
+
+A given actor and operation ID bind one action and its normalized input. Different input under that ID yields HTTP 409. Different IDs represent separate intents. The host must supply a stable business ID across agent retries.
+
+The journal and provider commit independently. A crash after the journal claim and before dispatch can leave an operation unknown with no external effect. Reconciliation withholds another write when readback cannot resolve that ambiguity. In the shared profile, exhausted background readback leaves the receipt unknown for operator investigation or a later explicit readback. Compensation and human approval are outside this preview. Provider evidence is only as trustworthy as the adapter. Use a versioned correction action with its own authorization for a later correction.
+
+## REST
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | /v1/operations | Submit JSON with `id`, `action` and `input`. Returns a receipt, including for policy denials. |
+| GET | /v1/operations/{id} | Read the persisted receipt for the current actor. |
+| POST | /v1/operations/{id}/reconcile | Try provider readback for an unknown receipt. |
+
+The embedded profile uses bbolt for single-process local durability. The self-test and client service keep the synthetic provider ledger in a separate database. This embedded profile runs offline once Go dependencies have been cached.
+
+## Development checks
+
+```sh
+make stack-test
+```
+
+The Go tests terminate a child process immediately after the provider commit, reopen both stores, submit 32 concurrent replays, and exercise missing or contradictory evidence. The client test starts a temporary loopback service, submits from Python, reconciles from Node, and checks the same receipt from both clients. The shared-runtime test kills the API after the provider has committed, starts a fresh API, checks that the receipt is still unknown, and starts the worker. It checks the completed workflow in Temporal and counts the effect in PostgreSQL. A separate PostgreSQL race test sends the same operation through two independent connection pools and counts calls to the provider. CI is configured to run the suite on pushes and pull requests. The full suite requires Go, Docker Compose, Make, Python 3.9+, Node 18+ and a Go race-detector toolchain.
+
+This is a local developer preview under the MIT license.

@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { Olonghon } from '../clients/typescript/index.js';
+const client = new Olonghon(process.argv[2]);
+assert.equal((await client.get('cross-client')).status, 'unknown');
+const recovered = await client.reconcile('cross-client');
+assert.equal(recovered.status, 'verified');
+assert.ok(recovered.reference);
+assert.deepEqual(await client.submit('cross-client', 'credits.issue.v1', {units:25, account:'demo-account'}), recovered);
+await assert.rejects(client.submit('cross-client', 'credits.issue.v1', {units:26, account:'demo-account'}), e=>e.status===409);
+assert.equal((await client.submit('over-limit', 'credits.issue.v1', {units:101, account:'demo-account'})).status, 'denied');

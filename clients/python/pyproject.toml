@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "olonghon-sdk"
+version = "0.2.0a1"
+description = "Python client for the Olonghon developer preview"
+requires-python = ">=3.9"
+license = {file = "LICENSE"}
+
+[project.urls]
+Repository = "https://github.com/ponickkhan/olonghon"
+
+[tool.setuptools]
+packages = ["olonghon_sdk"]
