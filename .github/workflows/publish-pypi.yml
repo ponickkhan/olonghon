@@ -1,4 +1,5 @@
 name: Release the Python and npm SDKs
+run-name: ${{ inputs.publish_tag && format('Publish SDKs for {0}', inputs.tag) || format('Release the Python and npm SDKs ({0})', github.event.release.tag_name || inputs.tag) }}
 
 on:
   release:
@@ -6,10 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published release tag (rehearsal unless an artifact ID is supplied)
+        description: Published release tag
         required: true
         type: string
 
+      publish_tag:
+        description: Publish the existing GitHub Release (requires running on its tag)
+        required: false
+        default: false
+        type: boolean
       resume_artifact:
         description: Resume publication using the SDK artifact ID from the original release run
         required: false
@@ -32,6 +38,7 @@ jobs:
       actions: read
     runs-on: ubuntu-24.04
     outputs:
+      live: ${{ steps.mode.outputs.live }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
       python_version: ${{ steps.versions.outputs.python }}
       node_version: ${{ steps.versions.outputs.node }}
@@ -40,6 +47,28 @@ jobs:
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
+      - name: Confirm the publication mode and tagged release
+        id: mode
+        shell: bash
+        env:
+          PUBLISH_TAG: ${{ inputs.publish_tag }}
+          RESUME_ARTIFACT: ${{ inputs.resume_artifact }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          live=false
+          if [[ "$PUBLISH_TAG" == true ]]; then
+            if [[ -n "$RESUME_ARTIFACT" || "$GITHUB_REF" != "refs/tags/$RELEASE_TAG" ||
+                  "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+              echo "Tagged publication requires a dispatch on the matching release tag and commit" >&2
+              exit 1
+            fi
+            gh release view "$RELEASE_TAG" --json isDraft,tagName |
+              jq -e --arg tag "$RELEASE_TAG" '(.isDraft == false) and (.tagName == $tag)'
+            live=true
+          elif [[ "$GITHUB_EVENT_NAME" == release || -n "$RESUME_ARTIFACT" ]]; then
+            live=true
+          fi
+          echo "live=$live" >> "$GITHUB_OUTPUT"
       - name: Match both SDK manifests to the release tag
         id: versions
         shell: python
@@ -78,7 +107,8 @@ jobs:
           artifact=$(gh api "$repo/actions/artifacts/$ARTIFACT_ID")
           run_id=$(jq -er 'select(.expired == false and (.name | test("^sdk-packages-[0-9]+$"))) | .workflow_run.id' <<< "$artifact")
           gh api "$repo/actions/runs/$run_id" | jq -e --arg tag "$RELEASE_TAG" --arg sha "$(git rev-parse HEAD)" '
-            .event == "release" and .path == ".github/workflows/publish-pypi.yml" and
+            (.event == "release" or (.event == "workflow_dispatch" and .display_title == ("Publish SDKs for " + $tag))) and
+            .path == ".github/workflows/publish-pypi.yml" and
             .head_branch == $tag and .head_sha == $sha' >/dev/null
           gh release view "$RELEASE_TAG" --json isDraft | jq -e '.isDraft == false' >/dev/null
           echo "Restoring artifact $ARTIFACT_ID from release run $run_id for $RELEASE_TAG"
@@ -156,7 +186,7 @@ jobs:
           python tests/packaged_postgres.py
 
   publish:
-    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main' || inputs.publish_tag
     needs: [build, test]
     strategy:
       fail-fast: false
@@ -179,7 +209,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Rehearse the registry credential exchange without uploading
-        if: github.event_name == 'workflow_dispatch' && inputs.resume_artifact == ''
+        if: needs.build.outputs.live == 'false'
         env:
           REGISTRY: ${{ matrix.registry }}
         shell: python
@@ -204,7 +234,7 @@ jobs:
                   raise SystemExit("Registry returned no credential")
           print(f"{registry} accepted the workflow identity.")
       - name: Check the registry for this exact artifact
-        if: github.event_name == 'release' || inputs.resume_artifact != ''
+        if: needs.build.outputs.live == 'true'
         id: registry
         env:
           REGISTRY: ${{ matrix.registry }}
@@ -230,13 +260,13 @@ jobs:
         with:
           packages-dir: wheel/
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: matrix.registry == 'npm' && (steps.registry.outputs.status == 'absent' || (github.event_name == 'workflow_dispatch' && inputs.resume_artifact == ''))
+        if: matrix.registry == 'npm' && (steps.registry.outputs.status == 'absent' || needs.build.outputs.live == 'false')
         with:
           node-version: '24'
       - name: Publish the tested tarball using npm trusted publishing
-        if: matrix.registry == 'npm' && (steps.registry.outputs.status == 'absent' || (github.event_name == 'workflow_dispatch' && inputs.resume_artifact == ''))
+        if: matrix.registry == 'npm' && (steps.registry.outputs.status == 'absent' || needs.build.outputs.live == 'false')
         env:
-          REHEARSAL: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_artifact == '' }}
+          REHEARSAL: ${{ needs.build.outputs.live == 'false' }}
         run: |
           flags=()
           if [[ "$REHEARSAL" == true ]]; then flags+=(--dry-run); fi
@@ -246,7 +276,7 @@ jobs:
     needs: [build, test, publish]
     if: >-
       ${{ !cancelled() && needs.build.result == 'success' && needs.test.result == 'success' &&
-          (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.resume_artifact == '')) }}
+          (needs.publish.result == 'success' || needs.build.outputs.live == 'false') }}
     uses: ./.github/workflows/verify-published.yml
     with:
       tag: ${{ github.event.release.tag_name || inputs.tag }}

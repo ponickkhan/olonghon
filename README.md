@@ -153,7 +153,9 @@ The Go tests terminate a child process immediately after the provider commit, re
 
 ### Publishing a release
 
-Set the version in both SDK manifests and tag that commit. For example, tag `v1.2.0-alpha.1` corresponds to npm `1.2.0-alpha.1` and PyPI `1.2.0a1`. Publish a GitHub Release or prerelease for the tag to start **Release the Python and npm SDKs**. A tag push alone leaves publication pending until the GitHub Release is published.
+Open **Actions → Cut an Olonghon release → Run workflow** on `main`, enter the new version once and click **Run workflow**. For example, `0.2.0-alpha.6` prepares tag `v0.2.0-alpha.6`, npm version `0.2.0-alpha.6` and Python version `0.2.0a6`. Stable versions create a GitHub Release. Alpha, beta and rc versions create a prerelease. The workflow commits both manifests and the README version, pushes the commit and tag together, creates the release and waits for publishing and verification. Its run summary links to the tagged publisher. Select **Preview** to dry-run the proposed commit and tag, then rehearse publishing and fresh installs against the current published version.
+
+The existing manual tag-and-release process also works. Publishing a GitHub Release manually starts **Release the Python and npm SDKs**.
 
 The workflow builds both packages from the tagged commit, tests the same artifacts on Linux, macOS and Windows (x64 and ARM64), then publishes them through the registries’ trusted publishers. The npm publication uses the `latest` dist-tag, including for prereleases. PyPI and npm authenticate `ponickkhan/olonghon` and the workflow filename `publish-pypi.yml`, using GitHub environments `pypi` and `npm` respectively. After a partial publication, use **Re-run failed jobs** on the original run to reuse the tested artifacts. If the workflow itself needed a fix, run the corrected workflow from `main` with the original tag and its SDK artifact ID. It verifies the artifact belongs to that release, retests both packages and resumes publication. An existing version with different bytes fails the check.
 

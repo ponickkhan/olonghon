@@ -1,0 +1,131 @@
+name: Cut an Olonghon release
+run-name: ${{ inputs.preview && 'Preview' || 'Cut' }} Olonghon ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version, for example 0.2.0-alpha.6 or 1.0.0
+        type: string
+        required: true
+      preview:
+        description: Preview the cut and rehearse the current published SDKs without uploading
+        type: boolean
+        default: false
+
+defaults:
+  run:
+    shell: bash
+
+permissions: {}
+concurrency:
+  group: cut-olonghon-release
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
+      current_tag: ${{ steps.prepare.outputs.current_tag }}
+    steps:
+      - name: Require main
+        env:
+          REF: ${{ github.ref }}
+        run: test "$REF" = refs/heads/main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Prepare version commit and annotated tag
+        id: prepare
+        env:
+          VERSION: ${{ inputs.version }}
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          tag=$(python3 scripts/release_version.py tag "$VERSION")
+          echo "current_tag=v$(jq -er .version clients/typescript/package.json)" >> "$GITHUB_OUTPUT"
+          marker="Olonghon release $tag (Actions run $GITHUB_RUN_ID)"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            # Resume only this run's atomic push if GitHub Release creation was interrupted.
+            if [[ "$GITHUB_RUN_ATTEMPT" -le 1 || "$(git tag -l "$tag" --format='%(contents:subject)')" != "$marker" ||
+                  "$(git rev-parse "$tag^{commit}^")" != "$GITHUB_SHA" ]]; then
+              echo "Tag $tag already exists outside this release run" >&2
+              exit 1
+            fi
+          else
+            python3 scripts/release_version.py update "$VERSION"
+            git diff --check
+            git diff -- README.md clients/python/pyproject.toml clients/typescript/package.json
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add README.md clients/python/pyproject.toml clients/typescript/package.json
+            git commit -m "Release Olonghon $tag"
+            git tag -a "$tag" -m "$marker"
+            if [[ "$PREVIEW" == true ]]; then
+              git push --dry-run --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+            else
+              git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Prepared \`$tag\` at \`$(git rev-parse "$tag^{commit}")\` (preview: $PREVIEW)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the GitHub Release
+        if: ${{ !inputs.preview }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.prepare.outputs.tag }}
+        run: |
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            [[ "$draft" == false ]]
+            echo "Release already created by this run."
+          else
+            flags=()
+            if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$TAG" --verify-tag --title "Olonghon $TAG" --generate-notes "${flags[@]}"
+          fi
+
+  publish:
+    name: Publish the tagged packages and verify installs
+    needs: cut
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.preview && needs.cut.outputs.current_tag || needs.cut.outputs.tag }}
+      PREVIEW: ${{ inputs.preview }}
+    steps:
+      - name: Start or resume the trusted publisher on the tag
+        run: |
+          workflow="repos/$GH_REPO/actions/workflows/publish-pypi.yml"
+          # Release creation with GITHUB_TOKEN does not trigger release-event workflows.
+          # Dispatch on the tag so the workflow identity and provenance use the version commit.
+          ref="$TAG"
+          live=true
+          run=""
+          if [[ "$PREVIEW" == true ]]; then
+            ref=main
+            live=false
+          else
+            run=$(gh api -X GET "$workflow/runs" -f event=workflow_dispatch -f branch="$TAG" |
+              jq -r --arg title "Publish SDKs for $TAG" '[.workflow_runs[] | select(.display_title == $title)][0].id // empty')
+          fi
+          if [[ -z "$run" ]]; then
+            run=$(jq -n --arg ref "$ref" --arg tag "$TAG" --arg live "$live" \
+              '{ref:$ref,inputs:{tag:$tag,publish_tag:$live},return_run_details:true}' |
+              gh api "$workflow/dispatches" --input - --jq '.workflow_run_id')
+          elif [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
+            result=$(gh run view "$run" --json conclusion --jq .conclusion)
+            if [[ "$result" == failure || "$result" == cancelled ]]; then
+              gh run rerun "$run" --failed
+            fi
+          fi
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "[Publishing and fresh-install results](https://github.com/$GH_REPO/actions/runs/$run)" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run" --exit-status --interval 30
