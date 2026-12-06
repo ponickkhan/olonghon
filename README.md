@@ -29,7 +29,7 @@ On Linux, select the matching `linux-amd64` or `linux-arm64` asset and use the s
 Install the Python client in a virtual environment (Python 3.9+).
 
 ```sh
-python -m pip install https://github.com/ponickkhan/olonghon/releases/download/v0.2.0-alpha.1/olonghon_sdk-0.2.0a1-py3-none-any.whl
+pip install olonghon-sdk
 ```
 
 Install the typed JavaScript client in your application (Node 18+).
