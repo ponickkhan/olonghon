@@ -1,6 +1,6 @@
 {
   "name": "olonghon-sdk",
-  "version": "0.2.0-alpha.3",
+  "version": "0.2.0-alpha.4",
   "description": "Typed client for the Olonghon developer preview",
   "type": "module",
   "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } },
