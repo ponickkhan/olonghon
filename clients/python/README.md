@@ -1,0 +1,12 @@
+# Olonghon SDK
+
+Olonghon authorizes agent actions, records intent before dispatch and verifies the outcome against the provider.
+
+```sh
+pip install olonghon-sdk
+olonghon-sdk self-test
+```
+
+The self-test runs offline after installation. It simulates a lost reply and checks that the provider recorded exactly one credit. Three PASS lines indicate success. The package bundles the native CLI for macOS, Linux and Windows on x64 and ARM64.
+
+For an SDK walkthrough and the shared runtime, see the [Olonghon quickstart](https://github.com/ponickkhan/olonghon#install-an-sdk).

@@ -1,48 +1,34 @@
 # Olonghon
 
-Developer preview 0.2.0-alpha.1 · MIT
+Developer preview 0.2.0-alpha.2 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
 ## Try Olonghon in one minute
 
-With Go 1.26+ installed, run the real recovery self-test from any directory.
-
-```sh
-go run github.com/ponickkhan/olonghon/cmd/olonghon@v0.2.0-alpha.1 self-test
-```
-
-The test simulates a lost reply, reopens the journal, and verifies that exactly one synthetic credit was applied. It runs entirely on your machine after the initial download.
-
-**Prebuilt CLI.** Download the binary for your system from the [GitHub release](https://github.com/ponickkhan/olonghon/releases/tag/v0.2.0-alpha.1). The release includes SHA-256 checksums. For example, on an Apple Silicon Mac:
-
-```sh
-curl -fLO https://github.com/ponickkhan/olonghon/releases/download/v0.2.0-alpha.1/olonghon-darwin-arm64
-chmod +x olonghon-darwin-arm64
-./olonghon-darwin-arm64 self-test
-```
-
-On Linux, select the matching `linux-amd64` or `linux-arm64` asset and use the same steps. On an Intel Mac use `darwin-amd64`. On Windows x64 run `.\olonghon-windows-amd64.exe self-test`.
+Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. A successful run prints three PASS lines.
 
 ## Install an SDK
 
-Install the Python client in a virtual environment (Python 3.9+).
+**Python 3.9+** · Run in a virtual environment.
 
 ```sh
 pip install olonghon-sdk
+olonghon-sdk self-test
 ```
 
-Install the typed JavaScript client in your application (Node 18+).
+You can also use `python -m olonghon_sdk self-test` to select the CLI in a specific Python environment.
+
+**Node 18+ / TypeScript** · Run in your project directory.
 
 ```sh
 npm install olonghon-sdk
+npx olonghon-sdk self-test
 ```
 
-Start a local runtime with the same CLI binary using `serve --lose-first-reply` in place of `self-test`. With Go, use the following command.
+Both packages include the native CLI for macOS, Linux and Windows on x64 and ARM64. The launcher selects the matching executable locally. Go, Docker, API keys and a running service are unnecessary for the self-test. Clients installed before the bundled CLI release can upgrade with `pip install --upgrade olonghon-sdk` or `npm install olonghon-sdk@latest`.
 
-```sh
-go run github.com/ponickkhan/olonghon/cmd/olonghon@v0.2.0-alpha.1 serve --lose-first-reply
-```
+To try the SDK against the embedded runtime, replace `self-test` with `serve --lose-first-reply` in the launcher command above.
 
 In a second terminal, use the Python example below or run this JavaScript from the directory where you installed the package.
 
@@ -74,7 +60,7 @@ The local API listens on 127.0.0.1 port 8787. The local PostgreSQL and Temporal 
 
 ## Run the embedded self-test
 
-With Go 1.26 or later, run this from the source directory. Go downloads the pinned dependencies on first use.
+To run the same test from the Go source, use Go 1.26 or later. Go downloads the pinned dependencies on first use.
 
 ```sh
 go run ./cmd/olonghon self-test
@@ -99,7 +85,7 @@ node examples/credit.mjs
 
 Both examples use the same operation ID and input. Running the second example reuses the first receipt. Use a new ID for a genuinely new business intent. After a client transport error, retain the original ID and inputs. The default server persists state in `.olonghon/` and listens on 127.0.0.1 port 8787. The `--state` and `--port` options override those defaults.
 
-For use in another application, install the client from its local source directory with `python3 -m pip install ./clients/python` or `npm install ./clients/typescript`. The Node 18+ ESM client ships with TypeScript declarations. The release also distributes both packages directly through GitHub.
+For source development, the REST clients can be imported directly from their client directories. To build the distributable wheel and npm tarball with their native launchers on macOS or Linux, run `python3 scripts/package_sdks.py dist` in a Git checkout with Go, pip and npm installed. The Node ESM client includes TypeScript declarations.
 
 ```python
 from olonghon_sdk import Olonghon

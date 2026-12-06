@@ -5,7 +5,39 @@ on: workflow_dispatch
 permissions: {}
 
 jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run the installed self-tests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHEEL: olonghon_sdk-0.2.0a2-py3-none-any.whl
+          TARBALL: olonghon-sdk-0.2.0-alpha.2.tgz
+        run: |
+          gh release download v0.2.0-alpha.2 --repo "$GITHUB_REPOSITORY" --pattern "$WHEEL" --pattern "$TARBALL"
+          python -c 'import hashlib, os, pathlib; assert hashlib.sha256(pathlib.Path(os.environ["WHEEL"]).read_bytes()).hexdigest() == "5beaba6d176789448536191785623c0e45bfa57529e0d570b995388cbf4a70e9"; assert hashlib.sha256(pathlib.Path(os.environ["TARBALL"]).read_bytes()).hexdigest() == "1f0c74c7c2b8ceed70d7b9ae8eb2fe5cd26b7867aecedd08cb3c8f488fbdd170"'
+          python -m pip install --no-index "./$WHEEL"
+          olonghon-sdk self-test
+          python -m olonghon_sdk self-test
+          npm install --offline --ignore-scripts --no-audit --no-fund "./$TARBALL"
+          npx --offline olonghon-sdk self-test
+
   publish:
+    needs: verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: pypi
@@ -18,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir dist
-          gh release download v0.2.0-alpha.1 --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'olonghon_sdk-0.2.0a1-py3-none-any.whl'
-          echo '395458fdf9743af7084e0c523fbf7daf14a649135d9d5185bf0438d506f5b4b5  dist/olonghon_sdk-0.2.0a1-py3-none-any.whl' | sha256sum --check
+          gh release download v0.2.0-alpha.2 --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'olonghon_sdk-0.2.0a2-py3-none-any.whl'
+          echo '5beaba6d176789448536191785623c0e45bfa57529e0d570b995388cbf4a70e9  dist/olonghon_sdk-0.2.0a2-py3-none-any.whl' | sha256sum --check
       - name: Publish using GitHub's identity
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086

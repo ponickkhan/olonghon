@@ -1,11 +1,12 @@
 {
   "name": "olonghon-sdk",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "description": "Typed client for the Olonghon developer preview",
   "type": "module",
   "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } },
   "engines": { "node": ">=18" },
-  "files": ["index.js", "index.d.ts", "LICENSE"],
+  "bin": { "olonghon-sdk": "./cli.js" },
+  "files": ["index.js", "index.d.ts", "cli.js", "runtime", "LICENSE"],
   "repository": { "type": "git", "url": "git+https://github.com/ponickkhan/olonghon.git", "directory": "clients/typescript" },
   "license": "MIT"
 }
