@@ -1,0 +1,17 @@
+**
+!go.mod
+!go.sum
+!action/
+!action/*.go
+!sandbox/
+!sandbox/*.go
+!postgres/
+!postgres/*.go
+!postgres/migrations/
+!postgres/migrations/*.sql
+!internal/
+!internal/gateway/
+!internal/gateway/*.go
+!cmd/
+!cmd/olonghon-gateway/
+!cmd/olonghon-gateway/*.go
