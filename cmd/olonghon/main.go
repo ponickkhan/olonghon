@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ponickkhan/olonghon/action"
+	"github.com/ponickkhan/olonghon/connector/httpaction"
 	"github.com/ponickkhan/olonghon/internal/httpapi"
 	"github.com/ponickkhan/olonghon/internal/stackcli"
 	"github.com/ponickkhan/olonghon/sandbox"
@@ -110,24 +111,52 @@ func serve(args []string) error {
 	options := flag.NewFlagSet("serve", flag.ContinueOnError)
 	dir := options.String("state", ".olonghon", "local journal and synthetic provider directory")
 	port := options.Int("port", 8787, "loopback port; 0 picks an available port")
+	actionsFile := options.String("actions", "", "host HTTP action configuration file")
 	lose := options.Bool("lose-first-reply", false, "simulate one lost reply after provider commit")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
-	r, err := openRuntime(*dir)
-	if err != nil {
-		return err
-	}
-	defer r.close()
-	if *lose {
-		r.provider.LoseNextReply()
+	var engine *action.Engine
+	label := "synthetic provider"
+	if *actionsFile != "" {
+		if *lose {
+			return errors.New("--lose-first-reply applies only to the synthetic provider")
+		}
+		registry, err := httpaction.Load(*actionsFile)
+		if err != nil {
+			return err
+		}
+		contracts := make(map[string]action.Contract)
+		policy, err := registry.Register(contracts, sandbox.Actor, nil)
+		if err != nil {
+			return err
+		}
+		if err = os.MkdirAll(*dir, 0700); err != nil {
+			return err
+		}
+		engine, err = action.Open(filepath.Join(*dir, "journal.db"), contracts, policy)
+		if err != nil {
+			return err
+		}
+		defer engine.Close()
+		label = "HTTP actions"
+	} else {
+		r, err := openRuntime(*dir)
+		if err != nil {
+			return err
+		}
+		defer r.close()
+		if *lose {
+			r.provider.LoseNextReply()
+		}
+		engine = r.engine
 	}
 	l, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Olonghon synthetic provider ready at http://%s\n", l.Addr())
-	server := http.Server{Handler: httpapi.New(r.engine, l.Addr().String()), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second}
+	fmt.Printf("Olonghon %s ready at http://%s\n", label, l.Addr())
+	server := http.Server{Handler: httpapi.New(engine, l.Addr().String()), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second}
 	return server.Serve(l)
 }
 func main() {
@@ -139,7 +168,7 @@ func main() {
 	} else if len(os.Args) >= 2 && os.Args[1] == "stack" {
 		err = stackcli.Run(os.Args[2:])
 	} else {
-		fmt.Fprintln(os.Stderr, "Usage: olonghon self-test | serve [--state DIR] [--port PORT] [--lose-first-reply] | stack [--role all|api|worker] [--port PORT]")
+		fmt.Fprintln(os.Stderr, "Usage: olonghon self-test | serve [--actions FILE] [--state DIR] [--port PORT] [--lose-first-reply] | stack [--role all|api|worker] [--port PORT]")
 		os.Exit(2)
 	}
 	if err != nil {

@@ -4,6 +4,12 @@ Developer preview 0.2.0-alpha.8 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
+## Connect your own tool
+
+Give Olonghon a versioned action name, its required fields, an allow rule, and an HTTP endpoint in a host-owned [configuration file](examples/task-service/actions.json). Your service can run in any language. It accepts the action with an idempotency key and exposes a lookup by that key so Olonghon can verify what happened.
+
+For example, a task service can allow a support agent to create tasks in the `support` queue. A Python client can submit the task, a TypeScript client can retrieve its receipt, and an MCP client can discover configured actions with `list_actions`. [Connect a service and run the task example](docs/http-actions.md)
+
 Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](deploy/gateway/README.md). Both clients can work on the same operation and verify its receipt.
 
 **First billing team?** [Self-host the Stripe sandbox pilot and work a support ticket](deploy/gateway/billing-pilot.md). Set your own USD credit limit, issue a credit using your ticket ID, and have a teammate check the receipt.

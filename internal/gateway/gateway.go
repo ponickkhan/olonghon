@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/ponickkhan/olonghon/action"
 	"github.com/ponickkhan/olonghon/billing/stripetest"
+	"github.com/ponickkhan/olonghon/connector/httpaction"
 	"github.com/ponickkhan/olonghon/sandbox"
 )
 
@@ -44,7 +45,7 @@ func toolResult(result any, err error) (*mcp.CallToolResult, any, error) {
 	return nil, result, nil
 }
 
-func server(e *action.Engine, write bool, stripePolicy *stripetest.Policy) *mcp.Server {
+func server(e *action.Engine, write bool, stripePolicy *stripetest.Policy, registry *httpaction.Registry) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "olonghon", Version: "1"}, nil)
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	mcp.AddTool(s, &mcp.Tool{Name: "get_receipt", Description: "Read a stored receipt for a business operation ID.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in operation) (*mcp.CallToolResult, any, error) {
@@ -63,6 +64,28 @@ func server(e *action.Engine, write bool, stripePolicy *stripetest.Policy) *mcp.
 		}
 		return toolResult(page, err)
 	})
+	if registry != nil {
+		mcp.AddTool(s, &mcp.Tool{Name: "list_actions", Description: "List configured HTTP actions and their required string input fields.", Annotations: read}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+			return toolResult(map[string]any{"actions": registry.List()}, nil)
+		})
+		if write {
+			type submission struct {
+				ID    string            `json:"operation_id" jsonschema:"Stable business operation ID."`
+				Name  string            `json:"action" jsonschema:"Action name from list_actions."`
+				Input map[string]string `json:"input" jsonschema:"Required field names and string values for this action."`
+			}
+			mcp.AddTool(s, &mcp.Tool{Name: "submit_action", Description: "Submit a configured service action under the host policy. Use list_actions to discover inputs.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, in submission) (*mcp.CallToolResult, any, error) {
+				if !registry.Has(in.Name) {
+					return toolResult(nil, action.ErrInvalid)
+				}
+				raw, err := json.Marshal(in.Input)
+				if err != nil {
+					return nil, nil, err
+				}
+				return toolResult(e.Submit(ctx, sandbox.Actor, action.Request{ID: in.ID, Action: in.Name, Input: raw}))
+			})
+		}
+	}
 	if stripePolicy != nil {
 		mcp.AddTool(s, &mcp.Tool{Name: "get_stripe_test_credit_policy", Description: "Read the host-configured Stripe sandbox customer and maximum USD cents per credit.", Annotations: read}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 			return toolResult(*stripePolicy, nil)
@@ -89,7 +112,7 @@ func server(e *action.Engine, write bool, stripePolicy *stripetest.Policy) *mcp.
 			}
 			return toolResult(e.Submit(ctx, sandbox.Actor, action.Request{ID: in.ID, Action: sandbox.Name, Input: raw}))
 		})
-		mcp.AddTool(s, &mcp.Tool{Name: "reconcile_receipt", Description: "Read the provider record and update an unknown receipt. Never resends the credit."}, func(ctx context.Context, _ *mcp.CallToolRequest, in operation) (*mcp.CallToolResult, any, error) {
+		mcp.AddTool(s, &mcp.Tool{Name: "reconcile_receipt", Description: "Read the provider record and update an unknown receipt. Never resends the action."}, func(ctx context.Context, _ *mcp.CallToolRequest, in operation) (*mcp.CallToolResult, any, error) {
 			return toolResult(e.Reconcile(ctx, sandbox.Actor, in.ID))
 		})
 	}
@@ -98,13 +121,13 @@ func server(e *action.Engine, write bool, stripePolicy *stripetest.Policy) *mcp.
 
 // New binds each capability to a separate stateless MCP server. A read-only
 // credential cannot select a write tool even if the caller already knows its name.
-func New(e *action.Engine, writer, reader string, stripePolicy *stripetest.Policy) (http.Handler, error) {
+func New(e *action.Engine, writer, reader string, stripePolicy *stripetest.Policy, registry *httpaction.Registry) (http.Handler, error) {
 	if len(writer) < 32 || (reader != "" && (len(reader) < 32 || reader == writer)) {
 		return nil, errors.New("set distinct gateway tokens of at least 32 characters")
 	}
 	writeHash, readHash := sha256.Sum256([]byte(writer)), sha256.Sum256([]byte(reader))
 	transport := func(write bool) http.Handler {
-		s := server(e, write, stripePolicy)
+		s := server(e, write, stripePolicy, registry)
 		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 64 << 10})
 	}
 	writeHandler, readHandler := transport(true), transport(false)

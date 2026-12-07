@@ -23,6 +23,7 @@ stack-test: stack-up
 	go run ./cmd/olonghon self-test
 	node tests/ticket-preview.cjs
 	python3 tests/clients.py
+	python3 tests/http_actions.py
 	python3 tests/stack.py
 
 stack-down:

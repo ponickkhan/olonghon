@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
+if [ "${1-}" = "--actions" ] && [ "$#" -eq 2 ]; then
+    test -f "$2" || { echo "Action configuration file not found." >&2; exit 2; }
+    OLONGHON_ACTIONS_SOURCE=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+    export OLONGHON_ACTIONS_SOURCE
+fi
 cd "$(dirname "$0")"
 umask 077
 case "$#:${1-}" in
@@ -13,8 +18,8 @@ ENV
         ) || exit 1
         echo "Edit deploy/gateway/stripe-pilot.env, then run ./deploy/gateway/start.sh"
         exit 0 ;;
-    1:--local-review|0:) ;;
-    *) echo "Usage: $0 [--init-stripe|--local-review]" >&2; exit 2 ;;
+    2:--actions|1:--local-review|0:) ;;
+    *) echo "Usage: $0 [--init-stripe|--local-review|--actions FILE]" >&2; exit 2 ;;
 esac
 if [ ! -f gateway.env ]; then
     tmp=$(mktemp ./gateway.env.XXXXXX)
@@ -37,6 +42,8 @@ if [ "${1-}" = "--local-review" ]; then
         rm -f "$tmp_review"
     fi
     docker compose --env-file gateway.env --env-file local-review.env -f compose.yaml -f local-review.yaml up --build -d --wait
+elif [ "${1-}" = "--actions" ]; then
+    docker compose --env-file gateway.env -f compose.yaml -f http-actions.yaml up --build -d --wait
 elif [ -f stripe-pilot.env ]; then
     docker compose --env-file gateway.env --env-file stripe-pilot.env -f compose.yaml -f stripe-test.yaml up --build -d --wait
 else
