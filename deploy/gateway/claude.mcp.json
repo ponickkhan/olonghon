@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "olonghon": {
+      "type": "http",
+      "url": "${OLONGHON_MCP_URL:-http://127.0.0.1:8788/mcp}",
+      "headers": {
+        "Authorization": "Bearer ${OLONGHON_ACCESS_TOKEN}"
+      }
+    }
+  }
+}

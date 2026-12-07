@@ -4,6 +4,10 @@ Developer preview 0.2.0-alpha.8 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
+Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](deploy/gateway/README.md). Both clients can work on the same operation and verify its receipt.
+
+**First billing team?** [Self-host the Stripe sandbox pilot and work a support ticket](deploy/gateway/billing-pilot.md). Set your own USD credit limit, issue a credit using your ticket ID, and have a teammate check the receipt.
+
 ## How policy mediation works
 
 ![An agent submits an intent. Olonghon checks host policy and journals the decision. A fresh allowed operation can reach the provider. Readback determines the receipt status.](docs/architecture/policy-mediation.svg)
@@ -129,6 +133,20 @@ if receipt["status"] == "unknown":
     receipt = client.reconcile(receipt["id"])
 print(receipt["status"], receipt.get("reference"))
 ```
+
+## Review unresolved operations
+
+From the source checkout, start the embedded runtime with `go run ./cmd/olonghon serve --lose-first-reply`. Open **http://127.0.0.1:8787/review** in a browser. The same view is available on the shared runtime’s API port. The service binds the view to the same local sandbox actor as the REST API.
+
+To put a support ticket in the queue, submit this request in a second terminal against a fresh sandbox. Leave it unresolved for the operator.
+
+```sh
+curl -sS http://127.0.0.1:8787/v1/operations \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"ticket-402","action":"credits.issue.v1","input":{"account":"demo-account","units":25}}'
+```
+
+Refresh the queue, open **ticket-402**, then select **Check provider record**. The receipt shows the requested input and, once verified, the provider reference. Returning to the queue shows the ticket has cleared. Missing evidence leaves an operation in the queue. Conflicting evidence is labeled **Evidence mismatch** for manual investigation. Viewing the queue and opening a receipt read only the journal. Checking the provider performs readback and can update the receipt. It never reissues the action.
 
 ## Bring an action
 

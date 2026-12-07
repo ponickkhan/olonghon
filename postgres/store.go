@@ -70,7 +70,9 @@ CREATE TABLE IF NOT EXISTS olonghon.migrations(version integer PRIMARY KEY);`)
 	}
 	return &Store{p}, nil
 }
-func (s *Store) Close() error { s.pool.Close(); return nil }
+func (s *Store) Close() error                   { s.pool.Close(); return nil }
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
 func (s *Store) Get(ctx context.Context, key string) (action.Receipt, error) {
 	var r action.Receipt
 	var data []byte
@@ -118,4 +120,15 @@ ORDER BY created_at,op_key LIMIT 100`)
 func (s *Store) MarkStarted(ctx context.Context, key string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE olonghon.operations SET recovery_started_at=now() WHERE op_key=$1 AND recovery_started_at IS NULL`, key)
 	return err
+}
+
+func (s *Store) ListUnresolved(ctx context.Context, actor, after string, limit int) ([]action.ReviewItem, error) {
+	rows, err := s.pool.Query(ctx, `SELECT operation_id, action_name, status FROM olonghon.operations
+WHERE actor=$1 AND op_key>$2 AND status IN ('unknown','needs_review')
+ORDER BY op_key LIMIT $3`, actor, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[action.ReviewItem])
 }

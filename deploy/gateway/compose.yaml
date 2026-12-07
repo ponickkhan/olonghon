@@ -1,0 +1,48 @@
+name: olonghon-gateway
+services:
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/gateway/Dockerfile
+    ports:
+      - "127.0.0.1:${OLONGHON_GATEWAY_PORT:-8788}:8788"
+    environment:
+      PGHOST: db
+      PGDATABASE: olonghon
+      PGUSER: olonghon
+      PGPASSWORD: ${OLONGHON_PG_PASSWORD:?set the database password}
+      PGSSLMODE: disable
+      OLONGHON_GATEWAY_TOKEN: ${OLONGHON_GATEWAY_TOKEN:?set the gateway token}
+      OLONGHON_READ_TOKEN: ${OLONGHON_READ_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/gateway", "healthcheck"]
+      interval: 10s
+      timeout: 4s
+      start_interval: 2s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: olonghon
+      POSTGRES_PASSWORD: ${OLONGHON_PG_ADMIN_PASSWORD:?set the bootstrap password}
+      OLONGHON_APP_PASSWORD: ${OLONGHON_PG_PASSWORD:?set the database password}
+    volumes:
+      - journal:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "olonghon"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  journal:
