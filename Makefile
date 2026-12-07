@@ -1,6 +1,9 @@
-.PHONY: self-test stack-up stack-run stack-test stack-down
+.PHONY: stripe-demo self-test stack-up stack-run stack-test stack-down
 self-test:
 	go run ./cmd/olonghon self-test
+
+stripe-demo:
+	python3 scripts/stripe_demo.py
 
 stack-up:
 	docker compose up -d --wait --wait-timeout 120

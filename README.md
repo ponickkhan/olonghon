@@ -20,6 +20,16 @@ This boundary depends on the host keeping provider write credentials in the adap
 
 This animation replays recorded MCP calls on the left and Stripe Billing sandbox API reads on the right. Stripe recorded the credit before Codex received its `unknown` receipt. Claude Code recovered the transaction ID, and Codex received that same ID on replay. The customer’s final balance was −$0.25 from one adjustment. [Stripe integration and trial instructions](https://github.com/ponickkhan/olonghon/blob/300619cb3e092b6ae21439b485c7e2df12ff7ec9/deploy/gateway/stripe-test.md)
 
+**Run this demo in your own Stripe sandbox.** From a clone of this repository, run:
+
+```sh
+make stripe-demo
+```
+
+Have Git, Make, Python 3.9+, Docker with Compose 2.20.2+, and signed-in Codex and Claude Code CLIs available. Enter your Stripe sandbox key at the hidden prompt, or supply it through `OLONGHON_STRIPE_TEST_KEY`. The key needs permission to create and read customers and customer balance transactions. The clients use your normal model access.
+
+Each run creates a new sandbox customer, issues one 25¢ USD invoice credit, and checks Stripe directly after submission, reconciliation, and replay. A pass prints the matching Stripe transaction ID and the final count of one. The demo fetches the pinned gateway source, removes its temporary Docker project and local journal on exit, and leaves the test customer and credit in Stripe for inspection.
+
 ## Try Olonghon in one minute
 
 Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. A successful run prints three PASS lines.
