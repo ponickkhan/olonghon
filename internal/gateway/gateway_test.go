@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/ponickkhan/olonghon/action"
 	"github.com/ponickkhan/olonghon/billing/stripetest"
+	"github.com/ponickkhan/olonghon/connector/httpaction"
 	"github.com/ponickkhan/olonghon/internal/gateway"
 	"github.com/ponickkhan/olonghon/sandbox"
 )
@@ -35,17 +37,39 @@ func TestSharedMCPReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	e, err := action.Open(filepath.Join(dir, "journal"), map[string]action.Contract{sandbox.Name: p}, sandbox.Policy)
+	// Register a second, host-defined service alongside the existing credit action.
+	service := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodPost {
+			out.WriteHeader(204)
+			return
+		}
+		json.NewEncoder(out).Encode(action.Observation{Key: strings.TrimPrefix(req.URL.Path, "/tasks/"), Reference: "task-5", Input: json.RawMessage(`{"queue":"support"}`)})
+	}))
+	defer service.Close()
+	config := filepath.Join(dir, "actions.json")
+	if err := os.WriteFile(config, []byte(`{"actions":[{"name":"tasks.create.v1","description":"Create a task","fields":["queue"],"allow":{"queue":["support"]},"endpoint":"`+service.URL+`/tasks"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	registry, err := httpaction.Load(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contracts := map[string]action.Contract{sandbox.Name: p}
+	allow, err := registry.Register(contracts, sandbox.Actor, sandbox.Policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := action.Open(filepath.Join(dir, "journal"), contracts, allow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer e.Close()
 	writer, reader := strings.Repeat("w", 32), strings.Repeat("r", 32)
-	if _, err := gateway.New(e, writer, writer, nil); err == nil {
+	if _, err := gateway.New(e, writer, writer, nil, nil); err == nil {
 		t.Fatal("accepted duplicate credentials")
 	}
 	policy := stripetest.Policy{Customer: "cus_Test", MaxCreditCents: 500}
-	handler, err := gateway.New(e, writer, reader, &policy)
+	handler, err := gateway.New(e, writer, reader, &policy, registry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +113,7 @@ func TestSharedMCPReceipt(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if !slices.Equal(names(r), []string{"get_operation_conflict", "get_receipt", "get_stripe_test_credit_policy", "list_unresolved"}) || len(names(w)) != 7 {
+	if !slices.Equal(names(r), []string{"get_operation_conflict", "get_receipt", "get_stripe_test_credit_policy", "list_actions", "list_unresolved"}) || len(names(w)) != 9 {
 		t.Fatal("unexpected capabilities")
 	}
 	id := map[string]any{"operation_id": "ticket-414"}
@@ -118,6 +142,15 @@ func TestSharedMCPReceipt(t *testing.T) {
 			t.Fatal(err)
 		}
 		return r.Status
+	}
+	task := map[string]any{"operation_id": "task-5", "action": "tasks.create.v1", "input": map[string]string{"queue": "support"}}
+	catalog := string(call(r, "list_actions", map[string]any{}, false))
+	if !strings.Contains(catalog, "tasks.create.v1") || strings.Contains(catalog, service.URL) {
+		t.Fatal("bad public action descriptor")
+	}
+	call(r, "submit_action", task, true)
+	if status(call(w, "submit_action", task, false)) != action.Verified || status(call(r, "get_receipt", map[string]any{"operation_id": "task-5"}, false)) != action.Verified {
+		t.Fatal("custom action handoff failed")
 	}
 	for _, client := range []*mcp.ClientSession{r, w} {
 		var got stripetest.Policy

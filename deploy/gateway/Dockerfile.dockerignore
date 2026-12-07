@@ -23,3 +23,6 @@
 !internal/ticketpreview/*.html
 !internal/ticketpreview/*.css
 !internal/ticketpreview/Olonghon-River-Teal-Mark.svg
+!connector/
+!connector/httpaction/
+!connector/httpaction/*.go

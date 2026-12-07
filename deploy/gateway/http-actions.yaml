@@ -1,0 +1,12 @@
+services:
+  gateway:
+    environment:
+      OLONGHON_ACTIONS_FILE: /config/actions.json
+      OLONGHON_CONNECTOR_TOKEN: ${OLONGHON_CONNECTOR_TOKEN:-}
+    volumes:
+      - type: bind
+        source: ${OLONGHON_ACTIONS_SOURCE:?provide an action configuration file}
+        target: /config/actions.json
+        read_only: true
+        bind:
+          create_host_path: false

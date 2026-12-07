@@ -2,6 +2,8 @@
 
 Run a private, single-workspace MCP gateway on a machine with Docker Compose 2.20.2+ and OpenSSL. The gateway runs the Go action engine and persists its journal and synthetic provider ledger in PostgreSQL. Its only host port is the loopback MCP endpoint at `http://127.0.0.1:8788/mcp`.
 
+To register your own service for MCP clients, start the gateway with `./deploy/gateway/start.sh --actions path/to/actions.json`. [HTTP action configuration and provider contract](../../docs/http-actions.md)
+
 For a billing team with its own support tickets and Stripe sandbox, start with the [billing pilot guide](billing-pilot.md).
 
 ## Start the gateway

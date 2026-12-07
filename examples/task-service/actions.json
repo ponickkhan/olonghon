@@ -1,0 +1,11 @@
+{
+  "actions": [
+    {
+      "name": "tasks.create.v1",
+      "description": "Create a task in a named work queue.",
+      "endpoint": "http://127.0.0.1:8091/tasks",
+      "fields": ["queue", "title"],
+      "allow": {"queue": ["support"]}
+    }
+  ]
+}

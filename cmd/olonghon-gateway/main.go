@@ -16,6 +16,7 @@ import (
 
 	"github.com/ponickkhan/olonghon/action"
 	"github.com/ponickkhan/olonghon/billing/stripetest"
+	"github.com/ponickkhan/olonghon/connector/httpaction"
 	"github.com/ponickkhan/olonghon/internal/gateway"
 	"github.com/ponickkhan/olonghon/internal/ticketpreview"
 	"github.com/ponickkhan/olonghon/postgres"
@@ -85,11 +86,22 @@ func run() error {
 			return sandbox.Policy(actor, name, input)
 		}
 	}
+	var registry *httpaction.Registry
+	if path := os.Getenv("OLONGHON_ACTIONS_FILE"); path != "" {
+		registry, err = httpaction.Load(path)
+		if err != nil {
+			return err
+		}
+		policy, err = registry.Register(contracts, sandbox.Actor, policy)
+		if err != nil {
+			return err
+		}
+	}
 	engine, err := action.New(store, contracts, policy)
 	if err != nil {
 		return err
 	}
-	handler, err := gateway.New(engine, os.Getenv("OLONGHON_GATEWAY_TOKEN"), os.Getenv("OLONGHON_READ_TOKEN"), stripePolicy)
+	handler, err := gateway.New(engine, os.Getenv("OLONGHON_GATEWAY_TOKEN"), os.Getenv("OLONGHON_READ_TOKEN"), stripePolicy, registry)
 	if err != nil {
 		return err
 	}
