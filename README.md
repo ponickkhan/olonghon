@@ -1,4 +1,4 @@
-# Olonghon
+# <img src="internal/ticketpreview/Olonghon-River-Teal-Mark.svg" width="40" height="40" alt=""> Olonghon
 
 Developer preview 0.2.0-alpha.8 · MIT
 
@@ -8,11 +8,30 @@ Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](de
 
 **First billing team?** [Self-host the Stripe sandbox pilot and work a support ticket](deploy/gateway/billing-pilot.md). Set your own USD credit limit, issue a credit using your ticket ID, and have a teammate check the receipt.
 
-### Preview a cancellation ticket
+## Walk through a billing review
 
-For separate operator and reviewer sign-ins, use the [signed-in local workspace](deploy/gateway/README.md#signed-in-local-review). The operator shares a read-only snapshot, and the reviewer signs in to open it. Each installation supplies its own case and credentials.
+A fictional member’s dues ended on February 28, but an $18 March invoice was drafted. The operator has the cancellation confirmation and invoice. One check remains before the credit can go to an approver. Did the payment settle, and does the ledger show a prior credit?
 
-Open your [running gateway](http://127.0.0.1:8788/) and choose **New preview**. Enter the dues draft, check the evidence, then choose **Share review → Copy review link** to hand a snapshot to a teammate. They can read the same decision in their browser. Anyone holding the link can read its contents. Use your team's private support ticket or chat. The preview uses the evidence and credit limit entered on the worksheet and performs no billing actions. [Gateway setup and handoff](deploy/gateway/README.md#review-a-cancellation-ticket)
+**1. Open the case as the operator.** The timeline shows the draft after the last day of membership. **Hold for evidence** identifies the outstanding payment check.
+
+![Operator view of the sample March dues case showing the $18 draft, billing timeline, and one open evidence check.](docs/demo/cancellation-review/operator.png)
+
+**2. Record the finding and share.** In **Edit evidence**, the operator records that the sample payment settled and cites the ledger check for returns and prior credits. The requested $18 is within the $25 team limit. The preview changes to **Ready for authorized review**. The operator selects **Save evidence**, then **Share with reviewer**.
+
+<details>
+<summary>See the decision preview before saving</summary>
+
+![Evidence editor with the sample receipt, requested credit, team limit, and updated decision before saving.](docs/demo/cancellation-review/edit-evidence.png)
+
+</details>
+
+**3. Open the link as the reviewer.** The reviewer can expand the saved sources and copy a ticket note. The link keeps this version even if the operator later edits the case. Issuing a credit requires a separate authorized action.
+
+![Read-only reviewer snapshot showing zero open checks and the sample settlement reference for the $18 request.](docs/demo/cancellation-review/reviewer.png)
+
+To try this flow, use the [sample case file](docs/demo/cancellation-review/sample.json) as the starting worksheet in the [signed-in local workspace setup](deploy/gateway/README.md#signed-in-local-review). Each installation generates its own sign-ins.
+
+For a standalone worksheet, open **New preview** in the [default gateway](http://127.0.0.1:8788/). Anyone with a standalone worksheet link can read its contents. [Standalone preview and handoff](deploy/gateway/README.md#review-a-cancellation-ticket)
 
 ## How policy mediation works
 
