@@ -4,6 +4,16 @@ Developer preview 0.2.0-alpha.8 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
+## How policy mediation works
+
+![An agent submits an intent. Olonghon checks host policy and journals the decision. A fresh allowed operation can reach the provider. Readback determines the receipt status.](docs/architecture/policy-mediation.svg)
+
+In the bundled example, host policy allows `demo-agent` to issue up to 100 credits to `demo-account`. A request for 101 is journaled as `denied` and stops there.
+
+If a provider applies a credit and its reply gets lost, the receipt stays `unknown`. Reconciliation reads the provider’s record using the original key. Once the evidence matches, the receipt becomes `verified`. Replaying the same operation ID and input returns that receipt. Changing the action or input under the same ID produces a conflict.
+
+This boundary depends on the host keeping provider write credentials in the adapter. [See the action engine](action/engine.go) and [receipt states](#receipts-and-recovery).
+
 ## Try Olonghon in one minute
 
 Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. A successful run prints three PASS lines.
