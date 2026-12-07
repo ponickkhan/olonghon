@@ -14,6 +14,12 @@ If a provider applies a credit and its reply gets lost, the receipt stays `unkno
 
 This boundary depends on the host keeping provider write credentials in the adapter. [See the action engine](action/engine.go) and [receipt states](#receipts-and-recovery).
 
+## Watch a Stripe credit survive a lost reply
+
+![Side-by-side replay. Codex submits a 25-cent credit and receives an unknown receipt. Claude Code verifies it. After a gateway restart, Codex replays the request and Stripe still shows one transaction.](docs/demo/stripe-credit-replay.gif)
+
+This animation replays recorded MCP calls on the left and Stripe Billing sandbox API reads on the right. Stripe recorded the credit before Codex received its `unknown` receipt. Claude Code recovered the transaction ID, and Codex received that same ID on replay. The customer’s final balance was −$0.25 from one adjustment. [Stripe integration and trial instructions](https://github.com/ponickkhan/olonghon/blob/300619cb3e092b6ae21439b485c7e2df12ff7ec9/deploy/gateway/stripe-test.md)
+
 ## Try Olonghon in one minute
 
 Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. A successful run prints three PASS lines.
