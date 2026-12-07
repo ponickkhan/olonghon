@@ -6,13 +6,13 @@
   />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'self'; base-uri 'none'"
+    content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'self'; base-uri 'none'"
   />
   <meta name="referrer" content="same-origin" />
   <title>Ticket preview · Olonghon</title>
   <style>{{.Style}}</style>
   <header><nav class="shell" aria-label="Workspace">
-    {{template "brand"}}<span class="workspace">Billing review</span>
+    {{template "brand" .}}<span class="workspace">Billing review</span>
     <div class="identity">{{.Role}}<form method="post" action="/logout"><button>Sign out</button></form></div>
   </nav></header>
   <main class="shell">

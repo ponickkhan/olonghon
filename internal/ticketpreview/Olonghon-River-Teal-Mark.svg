@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="436" height="436" viewBox="216 68 436 436" role="img" aria-labelledby="title">
+<title id="title">Olonghon — River Teal Bengali mark</title>
+<defs>
+<clipPath id="ribbon-outline" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M256.4 92.2 C256.1 89.7 257.4 89.1 259.4 90.8 C295.8 124.4 338.4 135.1 382.7 134.2 C451.8 132.9 518.4 99.6 567.7 99.6 C612.5 99.6 638.1 117.3 638.1 154.8 C638.1 218.9 615.2 321.7 578.6 393.2 C551.5 446.1 493.1 475.3 418.4 475.3 C305.7 475.3 229.7 405.3 229.7 320.8 C229.7 247.3 279.8 191.1 365.9 175.6 C314.8 170.8 264.8 139.6 256.4 92.2Z M367.5 175.8 C386.2 178.0 396.4 178.0 411.4 176.9 C457.7 173.5 493.4 193.0 520.2 222.5 C544.4 249.1 557.7 278.4 560.3 309.4 C535.0 274.3 492.8 252.1 459.5 252.1 C428.5 252.1 402.5 272.8 402.5 300.5 C402.5 322.5 416.1 334.4 439.0 334.0 C449.2 333.8 458.5 328.4 472.1 328.4 C489.8 328.4 499.3 334.6 499.3 347.9 C499.3 371.1 475.6 387.1 443.2 387.1 C382.3 387.1 317.9 333.9 317.9 254.0 C317.9 217.0 335.6 183.6 367.5 175.8Z"/></clipPath>
+<linearGradient id="sweep" gradientUnits="userSpaceOnUse" x1="300" y1="226" x2="492" y2="471"><stop offset="0" stop-color="#009b97"/><stop offset=".5" stop-color="#079793"/><stop offset="1" stop-color="#037674"/></linearGradient>
+<linearGradient id="top" gradientUnits="userSpaceOnUse" x1="444" y1="100" x2="431" y2="183"><stop offset="0" stop-color="#51bfb2"/><stop offset=".62" stop-color="#53bfb2"/><stop offset="1" stop-color="#43afa4"/></linearGradient>
+<linearGradient id="underside" gradientUnits="userSpaceOnUse" x1="526" y1="134" x2="515" y2="384"><stop offset="0" stop-color="#003c42"/><stop offset=".43" stop-color="#055e64"/><stop offset="1" stop-color="#003537"/></linearGradient>
+<radialGradient id="curl-shadow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(496 346) scale(104 78)"><stop offset="0" stop-color="#00494b" stop-opacity=".53"/><stop offset="1" stop-color="#00494b" stop-opacity="0"/></radialGradient>
+</defs>
+<g id="ribbon" clip-path="url(#ribbon-outline)">
+ <rect x="210" y="72" width="440" height="420" fill="url(#sweep)"/>
+ <ellipse cx="496" cy="346" rx="105" ry="79" fill="url(#curl-shadow)"/>
+ <path id="return-fold" fill="url(#underside)" d="M380 105H669V444H554 C566 426 575.2 402.4 579.2 384.1 C585.5 355.1 578.7 332.5 560.3 309.4 C550 278 504 230 440 222 L380 200Z"/>
+ <path id="lifted-edge" fill="url(#top)" d="M227 62H661V142 C652 142 643 142 638.1 137 C630.7 125.0 608.8 122.6 586.7 127.8 C536.6 139.5 487.3 165.9 427.0 175.5 C408.0 178.5 384.4 180.0 365.9 175.6 C314.8 170.8 264.8 139.6 251.5 123Z"/>
+</g>
+</svg>
