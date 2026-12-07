@@ -99,6 +99,7 @@ func run() error {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
+	mux.Handle("GET /{$}", http.RedirectHandler("/tickets/preview", http.StatusFound))
 	mux.HandleFunc("GET /tickets/preview", ticketpreview.Serve)
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		probe, cancel := context.WithTimeout(r.Context(), 2*time.Second)

@@ -8,6 +8,7 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"
   />
+  <meta name="referrer" content="no-referrer" />
   <title>Ticket preview · Olonghon</title>
   <style>
     :root {
@@ -319,12 +320,13 @@
           <div>
             <h2>Hand off to a reviewer</h2>
             <p class="muted">
-              Copy the assessment into your ticket or save a file a teammate can
-              reopen.
+              Share a snapshot with a teammate or copy the assessment into your
+              support ticket.
             </p>
           </div>
           <div class="actions">
-            <button id="note" class="primary">Ticket note</button
+            <button id="share" class="primary" hidden>Share review</button>
+            <button id="note">Ticket note</button
             ><button id="save">Save review file</button>
           </div>
         </div>
@@ -368,6 +370,20 @@
         ><button type="button" id="cancel">Cancel</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="shareDialog" aria-labelledby="shareTitle">
+    <h2 id="shareTitle">Share this review</h2>
+    <p>
+      Anyone with the link can read the case details. Send it through your
+      team's private ticket or chat. Edits create a separate copy.
+    </p>
+    <label for="shareURL">Review link</label>
+    <textarea id="shareURL" rows="2" readonly></textarea>
+    <p class="muted" id="shareHelp"></p>
+    <div class="actions">
+      <button id="copyLink" class="primary">Copy review link</button
+      ><button id="closeShare">Close</button>
+    </div>
   </dialog>
   <dialog id="handoff">
     <h2>Ticket note</h2>
@@ -420,7 +436,7 @@
       });
     const string = (v, n) =>
       typeof v === "string" && v.trim().length > 0 && v.length <= n;
-    const date = (v) =>
+    const validDate = (v) =>
       typeof v === "string" &&
       /^\d{4}-\d{2}-\d{2}$/.test(v) &&
       !isNaN(Date.parse(v + "T12:00:00Z")) &&
@@ -442,7 +458,7 @@
         x.version !== 1 ||
         !string(x.label, 160) ||
         !cents(x.charge) ||
-        !date(x.date) ||
+        !validDate(x.date) ||
         !string(x.source, 500)
       )
         throw Error(
@@ -454,7 +470,7 @@
         x.timeline.some(
           (e) =>
             !e ||
-            !date(e.date) ||
+            !validDate(e.date) ||
             !string(e.label, 240) ||
             !string(e.source, 500),
         )
@@ -476,7 +492,57 @@
       for (const k of ["requested", "limit"])
         if (!own(x, k) || (x[k] !== null && !cents(x[k])))
           throw Error("Invalid requested amount or credit limit.");
-      return x;
+      // Keep only worksheet fields when opening or sharing an imported review.
+      const { version, label, charge, date, source, requested, limit } = x;
+      return {
+        version,
+        label,
+        charge,
+        date,
+        source,
+        requested,
+        limit,
+        timeline: x.timeline.map(({ date, label, source }) => ({
+          date,
+          label,
+          source,
+        })),
+        evidence: Object.fromEntries(
+          checks.map(({ key }) => {
+            const { state, ref } = x.evidence[key];
+            return [key, { state, ref }];
+          }),
+        ),
+      };
+    }
+    const maxLinkLength = 8192;
+    const prefix = "#review=";
+    function shareURL(review, baseURL) {
+      const data = new TextEncoder().encode(JSON.stringify(review));
+      if (data.length > maxLinkLength) return null;
+      const token = btoa(String.fromCharCode(...data))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replace(/=+$/, "");
+      const url = new URL(baseURL);
+      url.search = "";
+      url.hash = prefix + token;
+      return url.href.length <= maxLinkLength ? url.href : null;
+    }
+    function readSnapshot(hash) {
+      const token = hash.slice(prefix.length);
+      if (
+        !token ||
+        token.length > maxLinkLength ||
+        !/^[A-Za-z0-9_-]+$/.test(token)
+      )
+        throw Error("Invalid link.");
+      const binary = atob(token.replaceAll("-", "+").replaceAll("_", "/"));
+      const data = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+      const record = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(data),
+      );
+      return validate(record);
     }
     function assess(x) {
       const e = x.evidence;
@@ -685,9 +751,11 @@
           ),
         };
         render(validate(x));
+        clearOldLink();
         $("editor").close();
-        $("notice").textContent =
-          "Preview updated in this tab. Use Save review file to keep a copy.";
+        $("notice").textContent = hosted
+          ? "Preview updated. Share a new link to hand off these changes."
+          : "Preview updated in this tab. Use Save review file to keep a copy.";
       } catch (e) {
         $("err").textContent = e.message;
       }
@@ -699,6 +767,7 @@
       try {
         if (f.size > 512000) throw Error("The review file exceeds 500 KB.");
         render(validate(JSON.parse(await f.text())));
+        clearOldLink();
         $("notice").textContent = "Review file opened.";
       } catch (e) {
         $("notice").textContent = "Could not open this review. " + e.message;
@@ -771,7 +840,59 @@
       }
     };
     $("close").onclick = () => $("handoff").close();
+    const hosted = ["http:", "https:"].includes(location.protocol);
+    $("share").hidden = !hosted;
+
+    $("share").onclick = () => {
+      const url = shareURL(current, location.href);
+      $("shareURL").value = url || "";
+      $("copyLink").disabled = !url;
+      $("copyLink").textContent = "Copy review link";
+      $("shareHelp").textContent = !url
+        ? "This review is too large for a link. Use Ticket note or Save review file for the handoff."
+        : ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)
+          ? "This is a local gateway address. Your teammate needs the same gateway address and port on their computer, for example through the team's SSH tunnel."
+          : "Your teammate can open this link in a browser that can reach this gateway.";
+      $("shareDialog").showModal();
+    };
+    $("closeShare").onclick = () => $("shareDialog").close();
+    $("copyLink").onclick = async () => {
+      const field = $("shareURL");
+      try {
+        await navigator.clipboard.writeText(field.value);
+        $("copyLink").textContent = "Copied";
+      } catch {
+        field.focus();
+        field.select();
+        $("shareHelp").textContent =
+          "The link is selected. Use your device’s Copy command.";
+      }
+    };
+    function clearOldLink() {
+      if (hosted && location.hash.startsWith(prefix))
+        history.replaceState(null, "", location.pathname + location.search);
+    }
+    function openSnapshot() {
+      if (!location.hash.startsWith(prefix)) return;
+      try {
+        render(readSnapshot(location.hash));
+        $("notice").textContent =
+          "Shared review opened. Changes you make stay in this tab.";
+      } catch {
+        current = null;
+        $("view").hidden = true;
+        $("empty").hidden = false;
+        $("title").textContent = "Ticket preview";
+        $("subtitle").textContent = "";
+        $("notice").textContent =
+          "This review link is incomplete or invalid. Ask the operator to copy it again.";
+      }
+    }
     const initial = JSON.parse($("initial").textContent);
     if (initial) render(validate(initial));
+    if (hosted) {
+      openSnapshot();
+      window.addEventListener("hashchange", openSnapshot);
+    }
   </script>
 </html>

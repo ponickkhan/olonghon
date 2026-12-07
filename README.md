@@ -10,7 +10,7 @@ Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](de
 
 ### Preview a cancellation ticket
 
-Open the [ticket preview](internal/ticketpreview/preview.html) by downloading the HTML file and opening it in a browser. On a running gateway, visit `/tickets/preview`. Choose **New preview** to enter a dues draft or **Open review file** to reopen a teammate’s assessment. The checklist evaluates the supplied records and a manually entered credit limit. Use **Ticket note** for a support-system handoff or **Save review file** to keep your work. The page runs locally in the browser, uses no provider credentials and performs no billing actions. Closing the tab discards unsaved edits.
+Open your [running gateway](http://127.0.0.1:8788/) and choose **New preview**. Enter the dues draft, check the evidence, then choose **Share review → Copy review link** to hand a snapshot to a teammate. They can read the same decision in their browser. Anyone holding the link can read its contents. Use your team's private support ticket or chat. The preview uses the evidence and credit limit entered on the worksheet and performs no billing actions. [Gateway setup and handoff](deploy/gateway/README.md#review-a-cancellation-ticket)
 
 ## How policy mediation works
 

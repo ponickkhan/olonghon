@@ -14,6 +14,14 @@ From the source checkout:
 
 Compose waits for the gateway and its database. `GET /readyz` returns HTTP 204 when PostgreSQL is reachable and 503 when it is unavailable. The first start creates `deploy/gateway/gateway.env` with owner-only permissions. Keep this file with the database volume across restarts. The gateway uses separate read and write credentials. Both refer to the same workspace. Anyone with the write credential can request the pilot action under host policy.
 
+## Review a cancellation ticket
+
+Open the [gateway home page](http://127.0.0.1:8788/) on the host or through the team’s SSH tunnel. The browser opens the ticket preview. Choose **New preview**, enter a case label, draft amount, date and ledger source, then fill in the evidence you can verify. The worksheet flags missing records and shows its credit assessment. An operator can also reopen an existing JSON review file.
+
+Choose **Share review → Copy review link** and paste the link into a private support ticket or team chat. Your teammate opens it at the same gateway address and port. When using loopback addresses, both people need a local gateway or tunnel at that address. A team with an authenticated HTTPS gateway should use its shared address instead.
+
+The link contains a snapshot in the URL fragment, readable by anyone who has the link. It has no expiry or revocation. The gateway serves the blank worksheet and receives no case details. Changes stay in the current tab. Copy a new link to hand off changes and keep the original link to reopen the earlier snapshot. For large reviews use **Ticket note** or **Save review file**. The worksheet cannot authorize or issue a credit.
+
 ## Connect a client
 
 Run these commands in the same shell you use to launch the client. Loading the generated file creates shell variables. Export only the credential you want the client to receive.
