@@ -1,4 +1,4 @@
-"""Run the README's 25-cent lost-reply demo in the caller's Stripe sandbox."""
+"""Run the README's lost-reply and policy-denial demo in the caller's Stripe sandbox."""
 import getpass
 import hashlib
 import json
@@ -90,7 +90,7 @@ class Stripe:
                     tx["livemode"] is False and tx["customer"] == customer and tx["amount"] == -25 and
                     tx["currency"] == "usd" and tx["metadata"].get("olonghon_operation_key") == key and
                     re.fullmatch(r"cbtxn_[A-Za-z0-9]+", tx["id"]), "Stripe returned an unexpected adjustment.")
-            return tx["id"]
+        return {"transaction_ids": [tx["id"] for tx in rows], "balance_cents": obj["balance"]}
 
 
 def client_events(command, room, env):
@@ -100,37 +100,50 @@ def client_events(command, room, env):
     return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
 
 
-def codex_submit(room, env, url, operation):
+def codex_submit(room, env, url, operation, amount_cents=25):
     args = ["codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
             "-s", "read-only", "--json", "-c", f'mcp_servers.olonghon.url="{url}"',
             "-c", 'mcp_servers.olonghon.bearer_token_env_var="OLONGHON_ACCESS_TOKEN"',
             "-c", f'mcp_servers.olonghon.enabled_tools=["{SUBMIT}"]',
             "-c", f'mcp_servers.olonghon.tools.{SUBMIT}.approval_mode="approve"',
-            f"Use only Olonghon's {SUBMIT} once for operation_id {operation}, amount_cents 25. "
+            f"Use only Olonghon's {SUBMIT} once for operation_id {operation}, amount_cents {amount_cents}. "
             "Report its receipt. Do not use shell, retry, or reconcile."]
     results = []
     for event in client_events(args, room, env):
         item = event.get("item", {})
         if event.get("type") == "item.completed" and item.get("type") == "mcp_tool_call":
             require(item.get("server") == "olonghon" and item.get("tool") == SUBMIT and
-                    item.get("arguments") == {"operation_id": operation, "amount_cents": 25} and
+                    item.get("arguments") == {"operation_id": operation, "amount_cents": amount_cents} and
                     item.get("status") == "completed" and not item.get("error"), "Unexpected Codex MCP call.")
             results.append(item["result"]["structured_content"])
     require(len(results) == 1, "Expected one completed Codex submission.")
     return results[0]
 
 
-def claude_check(room, env, url, operation):
+def claude_check(room, env, url, operation, *, ledger_comparison=None):
     config = room / "claude-mcp.json"
     config.write_text(json.dumps({"mcpServers": {"olonghon": {
         "type": "http", "url": url, "headers": {"Authorization": "Bearer ${OLONGHON_ACCESS_TOKEN}"}}}}))
-    names = ["mcp__olonghon__get_receipt", "mcp__olonghon__reconcile_receipt"]
+    names = ["mcp__olonghon__get_receipt"]
+    if ledger_comparison is None:
+        names.append("mcp__olonghon__reconcile_receipt")
+        prompt = (f"Use Olonghon get_receipt and then reconcile_receipt, once each, for operation_id {operation}. "
+                  "Report both statuses and the provider reference. Do not submit a credit.")
+    else:
+        prompt = (f"Read operation_id {operation} once with Olonghon get_receipt. "
+                  "Compare the independent Stripe API snapshots immediately before and after this request: "
+                  f"{json.dumps(ledger_comparison)}. "
+                  "Return only a JSON object with these fields: receipt_status (from the tool), "
+                  "ledger_changed (boolean), and transaction_ids (the final Stripe list).")
+
     args = ["claude", "-p", "--no-session-persistence", "--strict-mcp-config", "--mcp-config", str(config),
             "--tools", "", "--allowedTools", *names, "--output-format", "stream-json", "--verbose", "--",
-            f"Use Olonghon get_receipt and then reconcile_receipt, once each, for operation_id {operation}. "
-            "Report both statuses and the provider reference. Do not submit a credit."]
+            prompt]
     calls, results = {}, []
+    report = ""
     for event in client_events(args, room, env):
+        if event.get("type") == "result" and not event.get("is_error"):
+            report = event.get("result", "")
         for block in event.get("message", {}).get("content", []):
             if not isinstance(block, dict):
                 continue
@@ -144,13 +157,18 @@ def claude_check(room, env, url, operation):
                     content = next(c["text"] for c in content if c.get("type") == "text")
                 results.append((calls[block["tool_use_id"]], json.loads(content)))
     require(list(calls.values()) == names and [name for name, _ in results] == names,
-            "Expected Claude Code to read, then reconcile, the same receipt.")
+            "Claude Code did not complete the requested receipt checks.")
+    if ledger_comparison is not None:
+        summary = json.loads(report.strip().removeprefix("```json").removesuffix("```").strip())
+        require(summary.get("receipt_status") == "denied" and summary.get("ledger_changed") is False and
+                summary.get("transaction_ids") == ledger_comparison["after"]["transaction_ids"],
+                "Claude Code did not confirm the denial and unchanged Stripe ledger.")
     return [receipt for _, receipt in results]
 
 
-def check_receipt(receipt, operation, customer, status, reference=None):
+def check_receipt(receipt, operation, customer, status, reference=None, *, amount_cents=25):
     require(receipt.get("id") == operation and receipt.get("action") == ACTION and
-            receipt.get("input") == {"customer": customer, "amount_cents": 25} and
+            receipt.get("input") == {"customer": customer, "amount_cents": amount_cents} and
             receipt.get("status") == status and receipt.get("reference") == reference,
             f"Expected a {status} receipt bound to this request and Stripe reference.")
 
@@ -171,8 +189,10 @@ def demo(root, key):
     token = secrets.token_hex(32)
     env = {k: v for k, v in os.environ.items() if "STRIPE" not in k.upper() and not k.startswith("OLONGHON_")}
     agents = {**env, "OLONGHON_ACCESS_TOKEN": token}
+    read_token = secrets.token_hex(32)
     hosting = {**env, "OLONGHON_PG_PASSWORD": secrets.token_hex(32),
                "OLONGHON_PG_ADMIN_PASSWORD": secrets.token_hex(32), "OLONGHON_GATEWAY_TOKEN": token,
+               "OLONGHON_READ_TOKEN": read_token,
                "OLONGHON_GATEWAY_PORT": "0", "OLONGHON_STRIPE_TEST_KEY": key,
                "OLONGHON_STRIPE_TEST_CUSTOMER": "cus_BuildOnly"}
     compose = ["docker", "compose", "-p", "olonghon-" + operation, "--env-file", os.devnull,
@@ -200,18 +220,33 @@ def demo(root, key):
         say("Codex is submitting a 25¢ invoice credit…")
         first = codex_submit(room, agents, url, operation)
         check_receipt(first, operation, customer, "unknown")
-        reference = stripe.check_ledger(customer, operation, True)
+        credited = stripe.check_ledger(customer, operation, True)
+        reference = credited["transaction_ids"][0]
         say(f"Codex: unknown. Stripe: one adjustment, {reference}.")
         before, verified = claude_check(room, agents, url, operation)
         check_receipt(before, operation, customer, "unknown")
         check_receipt(verified, operation, customer, "verified", reference)
-        require(stripe.check_ledger(customer, operation, True) == reference, "Stripe reference changed.")
+        require(stripe.check_ledger(customer, operation, True) == credited, "Stripe reference changed.")
         say("Claude Code: unknown → verified. Restarting the gateway and replaying from Codex…")
         docker("restart", "gateway")
         docker("up", "-d", "--wait", "--wait-timeout", "120")
-        require(codex_submit(room, agents, gateway_url(), operation) == verified, "Codex replay changed the receipt.")
-        require(stripe.check_ledger(customer, operation, True) == reference, "Stripe reference changed on replay.")
+        url = gateway_url()
+        require(codex_submit(room, agents, url, operation) == verified, "Codex replay changed the receipt.")
+        before_denial = stripe.check_ledger(customer, operation, True)
+        require(before_denial == credited, "Stripe ledger changed on replay.")
         say(f"PASS: same receipt after restart. Stripe confirms 1 transaction, −$0.25, {reference}.")
+        denied_id = operation + "-over-limit"
+        say(f"Codex is requesting 101¢ against the 100¢ limit using a fresh ID: {denied_id}")
+        denied = codex_submit(room, agents, url, denied_id, amount_cents=101)
+        check_receipt(denied, denied_id, customer, "denied", amount_cents=101)
+        after_denial = stripe.check_ledger(customer, operation, True)
+        require(after_denial == before_denial, "Stripe ledger changed after the denied request.")
+        say("Codex: denied. Claude Code is reading the receipt and comparing both Stripe snapshots…")
+        stored, = claude_check(room, {**env, "OLONGHON_ACCESS_TOKEN": read_token}, url, denied_id,
+                               ledger_comparison={"before": before_denial, "after": after_denial})
+        require(stored == denied, "Claude Code read a different denial receipt.")
+        say(f"PASS: Claude confirmed denied, with no provider reference. Stripe still has "
+            f"1 transaction, −$0.25, {reference}.")
     finally:
         docker("down", "--volumes", "--rmi", "local", "--remove-orphans")
 

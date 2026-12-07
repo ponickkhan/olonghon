@@ -16,9 +16,9 @@ This boundary depends on the host keeping provider write credentials in the adap
 
 ## Watch a Stripe credit survive a lost reply
 
-![Side-by-side replay. Codex submits a 25-cent credit and receives an unknown receipt. Claude Code verifies it. After a gateway restart, Codex replays the request and Stripe still shows one transaction.](docs/demo/stripe-credit-replay.gif)
+![Side-by-side replay. Codex submits a 25-cent credit and receives an unknown receipt. Claude Code verifies it. After replay, Codex requests $1.01 on a fresh ID. Claude reads the denial and Stripe still shows only the original 25-cent credit.](docs/demo/stripe-credit-replay.gif)
 
-This animation replays recorded MCP calls on the left and Stripe Billing sandbox API reads on the right. Stripe recorded the credit before Codex received its `unknown` receipt. Claude Code recovered the transaction ID, and Codex received that same ID on replay. The customer’s final balance was −$0.25 from one adjustment. [Stripe integration and trial instructions](https://github.com/ponickkhan/olonghon/blob/300619cb3e092b6ae21439b485c7e2df12ff7ec9/deploy/gateway/stripe-test.md)
+The left panel follows Codex and Claude Code. The right panel shows the customer’s Stripe sandbox ledger. The 25¢ credit survives a lost reply and a replay. Codex then requests **$1.01** under a fresh operation ID. The host’s **$1.00 per-credit limit** produces a `denied` receipt. Claude reads it and compares the Stripe snapshots taken before and after the request. Both show the same 25¢ adjustment and a −$0.25 balance. [Stripe integration and trial instructions](https://github.com/ponickkhan/olonghon/blob/300619cb3e092b6ae21439b485c7e2df12ff7ec9/deploy/gateway/stripe-test.md)
 
 **Run this demo in your own Stripe sandbox.** From a clone of this repository, run:
 
@@ -28,7 +28,7 @@ make stripe-demo
 
 Have Git, Make, Python 3.9+, Docker with Compose 2.20.2+, and signed-in Codex and Claude Code CLIs available. Enter your Stripe sandbox key at the hidden prompt, or supply it through `OLONGHON_STRIPE_TEST_KEY`. The key needs permission to create and read customers and customer balance transactions. The clients use your normal model access.
 
-Each run creates a new sandbox customer, issues one 25¢ USD invoice credit, and checks Stripe directly after submission, reconciliation, and replay. A pass prints the matching Stripe transaction ID and the final count of one. The demo fetches the pinned gateway source, removes its temporary Docker project and local journal on exit, and leaves the test customer and credit in Stripe for inspection.
+Each run creates a new sandbox customer and checks both the allowed credit and the over-limit request. The runner reads Stripe directly and gives Claude the before-and-after transaction IDs and balances. For the denial check, Claude has a read-only gateway credential. The final pass requires a stored denial without a provider reference and exactly one Stripe transaction: the original credit. The demo fetches the pinned gateway source, removes its temporary Docker project and local journal on exit, and leaves the test customer and credit in Stripe for inspection.
 
 ## Try Olonghon in one minute
 
