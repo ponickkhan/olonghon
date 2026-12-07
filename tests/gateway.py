@@ -12,6 +12,10 @@ VERSION = "2025-06-18"
 
 
 def main():
+    with urlopen("http://127.0.0.1:8788/", timeout=10) as preview:
+        assert preview.url.endswith("/tickets/preview")
+        assert 'id="share"' in preview.read().decode()
+        assert "connect-src 'none'" in preview.headers["Content-Security-Policy"]
     settings = dict(line.split("=", 1) for line in (DEPLOY / "gateway.env").read_text().splitlines())
     endpoint = "http://127.0.0.1:8788/mcp"
     headers = {

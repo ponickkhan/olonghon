@@ -17,6 +17,7 @@ import (
 	"github.com/ponickkhan/olonghon/action"
 	"github.com/ponickkhan/olonghon/billing/stripetest"
 	"github.com/ponickkhan/olonghon/internal/gateway"
+	"github.com/ponickkhan/olonghon/internal/ticketpreview"
 	"github.com/ponickkhan/olonghon/postgres"
 	"github.com/ponickkhan/olonghon/sandbox"
 )
@@ -98,6 +99,8 @@ func run() error {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
+	mux.Handle("GET /{$}", http.RedirectHandler("/tickets/preview", http.StatusFound))
+	mux.HandleFunc("GET /tickets/preview", ticketpreview.Serve)
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		probe, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()

@@ -18,3 +18,6 @@
 !billing/
 !billing/stripetest/
 !billing/stripetest/*.go
+!internal/ticketpreview/
+!internal/ticketpreview/*.go
+!internal/ticketpreview/*.html

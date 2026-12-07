@@ -15,6 +15,7 @@ stack-test: stack-up
 	go vet ./...
 	OLONGHON_TEST_DATABASE_URL='postgres://olonghon:local-demo@127.0.0.1:55432/olonghon?sslmode=disable' go test -race -count=1 ./...
 	go run ./cmd/olonghon self-test
+	node tests/ticket-preview.cjs
 	python3 tests/clients.py
 	python3 tests/stack.py
 
