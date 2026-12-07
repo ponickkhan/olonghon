@@ -21,7 +21,7 @@ Run these commands in the same shell you use to launch the client. Loading the g
 export OLONGHON_ACCESS_TOKEN="$OLONGHON_GATEWAY_TOKEN"
 ```
 
-For an inspection-only client, use `export OLONGHON_ACCESS_TOKEN="$OLONGHON_READ_TOKEN"`. The reader can list unresolved operations and inspect receipts. The writer also has access to submit and reconcile.
+For an inspection-only client, use `export OLONGHON_ACCESS_TOKEN="$OLONGHON_READ_TOKEN"`. The reader can list unresolved operations, inspect receipts, and use `get_operation_conflict` to compare the original receipt with the first rejected change under an operation ID. The writer also has access to submit and reconcile.
 
 **Codex CLI** can register the endpoint by environment variable name. Start a new Codex session after adding it.
 

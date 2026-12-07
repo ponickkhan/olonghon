@@ -28,7 +28,15 @@ type submitCredit struct {
 
 func toolResult(result any, err error) (*mcp.CallToolResult, any, error) {
 	if err != nil {
-		if !errors.Is(err, action.ErrInvalid) && !errors.Is(err, action.ErrConflict) && !errors.Is(err, action.ErrMissing) {
+		if errors.Is(err, action.ErrConflict) {
+			message := "Operation ID already binds different input or action. Read get_operation_conflict with the same ID to inspect the first rejected change."
+			return &mcp.CallToolResult{
+				IsError:           true,
+				Content:           []mcp.Content{&mcp.TextContent{Text: "operation_conflict: " + message}},
+				StructuredContent: map[string]string{"code": "operation_conflict", "message": message},
+			}, nil, nil
+		}
+		if !errors.Is(err, action.ErrInvalid) && !errors.Is(err, action.ErrMissing) {
 			err = errors.New("journal unavailable; retain the original operation ID")
 		}
 		return nil, nil, err
@@ -41,6 +49,9 @@ func server(e *action.Engine, write bool, stripeCustomer string) *mcp.Server {
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	mcp.AddTool(s, &mcp.Tool{Name: "get_receipt", Description: "Read a stored receipt for a business operation ID.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in operation) (*mcp.CallToolResult, any, error) {
 		return toolResult(e.GetContext(ctx, sandbox.Actor, in.ID))
+	})
+	mcp.AddTool(s, &mcp.Tool{Name: "get_operation_conflict", Description: "Read the original receipt snapshot and the first rejected change for this workspace operation ID.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in operation) (*mcp.CallToolResult, any, error) {
+		return toolResult(e.GetConflict(ctx, sandbox.Actor, in.ID))
 	})
 	type listInput struct {
 		After string `json:"after,omitempty" jsonschema:"Cursor from the preceding page. Omit for the first page."`

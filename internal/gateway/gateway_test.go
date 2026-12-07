@@ -87,7 +87,7 @@ func TestSharedMCPReceipt(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if !slices.Equal(names(r), []string{"get_receipt", "list_unresolved"}) || len(names(w)) != 4 {
+	if !slices.Equal(names(r), []string{"get_operation_conflict", "get_receipt", "list_unresolved"}) || len(names(w)) != 5 {
 		t.Fatal("unexpected capabilities")
 	}
 	id := map[string]any{"operation_id": "ticket-414"}
@@ -133,8 +133,26 @@ func TestSharedMCPReceipt(t *testing.T) {
 	if status(verified) != action.Verified || string(verified) != string(call(w, "submit_credit", credit, false)) {
 		t.Fatal("replay changed receipt")
 	}
-	credit["units"] = 26
-	call(w, "submit_credit", credit, true)
+	credit["units"] = 50
+	conflictResult, err := w.CallTool(ctx, &mcp.CallToolParams{Name: "submit_credit", Arguments: credit})
+	if err != nil || !conflictResult.IsError {
+		t.Fatalf("expected tool-level conflict: %v %v", conflictResult, err)
+	}
+	payload, _ := json.Marshal(conflictResult.StructuredContent)
+	var detail struct{ Code string }
+	if json.Unmarshal(payload, &detail) != nil || detail.Code != "operation_conflict" {
+		t.Fatal(string(payload))
+	}
+	var conflict action.ConflictRecord
+	if err := json.Unmarshal(call(r, "get_operation_conflict", id, false), &conflict); err != nil {
+		t.Fatal(err)
+	}
+	if conflict.Original.Reference == "" || !strings.Contains(string(conflict.Rejected.Input), `"units":50`) {
+		t.Fatal(conflict)
+	}
+	if string(call(r, "get_receipt", id, false)) != string(verified) {
+		t.Fatal("rejection changed original receipt")
+	}
 	credit["operation_id"] = "too-large"
 	credit["units"] = 101
 	if status(call(w, "submit_credit", credit, false)) != action.Denied {
