@@ -6,7 +6,7 @@ services:
       OLONGHON_REVIEWER_PASSWORD: ${OLONGHON_REVIEWER_PASSWORD:?missing reviewer password}
     volumes:
       - type: bind
-        source: ./local-review/case.json
+        source: ${OLONGHON_REVIEW_CASE_MOUNT:-./local-review/case.json}
         target: /review/case.json
         read_only: true
         bind:
