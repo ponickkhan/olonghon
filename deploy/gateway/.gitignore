@@ -3,3 +3,5 @@ gateway.env.*
 stripe-pilot.env
 local-review.env
 local-review/
+.review-demo.env
+.review-demo.env.*

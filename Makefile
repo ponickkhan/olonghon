@@ -1,6 +1,12 @@
-.PHONY: stripe-demo self-test stack-up stack-run stack-test stack-down
+.PHONY: review-demo review-demo-stop stripe-demo self-test stack-up stack-run stack-test stack-down
 self-test:
 	go run ./cmd/olonghon self-test
+
+review-demo:
+	python3 scripts/review_demo.py
+
+review-demo-stop:
+	python3 scripts/review_demo.py --stop
 
 stripe-demo:
 	python3 scripts/stripe_demo.py
