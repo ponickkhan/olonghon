@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"net"
 	"net/http"
@@ -27,6 +28,8 @@ import (
 var assets embed.FS
 
 type SnapshotStore interface {
+	ReadReviewDraft(context.Context, string) (json.RawMessage, int64, error)
+	SaveReviewDraft(context.Context, string, int64, json.RawMessage) (bool, error)
 	ShareReview(context.Context, string, json.RawMessage) (string, error)
 	ReadReview(context.Context, string) (json.RawMessage, error)
 }
@@ -37,6 +40,7 @@ type session struct {
 }
 type workspace struct {
 	store     SnapshotStore
+	caseKey   string
 	record    json.RawMessage
 	passwords map[string][32]byte
 	mu        sync.Mutex
@@ -46,6 +50,8 @@ type workspace struct {
 }
 type view struct {
 	Style                                    template.CSS
+	Saved                                    bool
+	Revision                                 string
 	Role, Title, Next, Error                 string
 	Record                                   json.RawMessage
 	Operator, Shared, ShowLink, ReviewerHome bool
@@ -86,7 +92,7 @@ func NewWorkspace(store SnapshotStore, caseFile, operator, reviewer string) (htt
 		return nil, err
 	}
 	w := &workspace{
-		store: store, record: record, ui: ui, css: template.CSS(css),
+		caseKey: fmt.Sprintf("%x", sha256.Sum256(record)), store: store, record: record, ui: ui, css: template.CSS(css),
 		sessions: make(map[string]session),
 		passwords: map[string][32]byte{
 			"operator": sha256.Sum256([]byte(operator)),
@@ -159,25 +165,28 @@ func (w *workspace) serve(out http.ResponseWriter, r *http.Request) {
 		w.render(out, "account.html", 200, view{Title: "Reviewer workspace", ReviewerHome: true})
 		return
 	}
-	record := w.record
+	var record json.RawMessage
+	var revision int64
+	var err error
 	if shared {
-		var err error
 		record, err = w.store.ReadReview(r.Context(), strings.TrimPrefix(path, "/reviews/"))
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.NotFound(out, r)
 			return
 		}
-		if err != nil {
-			http.Error(out, "Could not read review", 500)
-			return
-		}
+	} else {
+		record, revision, err = w.draft(r.Context())
+	}
+	if err != nil {
+		http.Error(out, "Could not read review", 500)
+		return
 	}
 	operator := role == "operator"
 	label := "Reviewer"
 	if operator {
 		label = "Operator"
 	}
-	w.render(out, "workspace.html", 200, view{Record: record, Role: label, Operator: operator, Shared: shared, ShowLink: operator && shared && r.URL.Query().Get("shared") == "1"})
+	w.render(out, "workspace.html", 200, view{Saved: !shared && r.URL.Query().Get("saved") == "1", Revision: w.revisionToken(revision), Record: record, Role: label, Operator: operator, Shared: shared, ShowLink: operator && shared && r.URL.Query().Get("shared") == "1"})
 }
 
 func (w *workspace) post(out http.ResponseWriter, r *http.Request, cookieName, sid, role string) {
@@ -185,7 +194,7 @@ func (w *workspace) post(out http.ResponseWriter, r *http.Request, cookieName, s
 		http.Error(out, "Invalid form origin", 403)
 		return
 	}
-	r.Body = http.MaxBytesReader(out, r.Body, 4096)
+	r.Body = http.MaxBytesReader(out, r.Body, 32768)
 	if err := r.ParseForm(); err != nil {
 		http.Error(out, "Invalid form", 400)
 		return
@@ -219,12 +228,39 @@ func (w *workspace) post(out http.ResponseWriter, r *http.Request, cookieName, s
 		w.mu.Unlock()
 		http.SetCookie(out, &http.Cookie{Name: cookieName, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 		http.Redirect(out, r, "/login", 303)
-	case "/share":
+	case "/share", "/evidence":
 		if role != "operator" {
 			http.Error(out, "Operator sign-in required", 403)
 			return
 		}
-		id, err := w.store.ShareReview(r.Context(), token(18), w.record)
+		record, revision, err := w.draft(r.Context())
+		if err != nil {
+			http.Error(out, "Could not load the current review", 500)
+			return
+		}
+		if r.PostForm.Get("revision") != w.revisionToken(revision) {
+			staleReview(out)
+			return
+		}
+		if r.URL.Path == "/evidence" {
+			updated, err := applyEvidence(record, r.PostForm)
+			if err != nil {
+				http.Error(out, err.Error(), 400)
+				return
+			}
+			saved, err := w.store.SaveReviewDraft(r.Context(), w.caseKey, revision, updated)
+			if err != nil {
+				http.Error(out, "Could not save evidence. Go back and try again.", 500)
+				return
+			}
+			if !saved {
+				staleReview(out)
+				return
+			}
+			http.Redirect(out, r, "/?saved=1", http.StatusSeeOther)
+			return
+		}
+		id, err := w.store.ShareReview(r.Context(), token(18), record)
 		if err != nil {
 			http.Error(out, "Could not save review", 500)
 			return
@@ -240,4 +276,22 @@ func destination(path string) string {
 		return path
 	}
 	return "/"
+}
+
+func (w *workspace) draft(ctx context.Context) (json.RawMessage, int64, error) {
+	record, revision, err := w.store.ReadReviewDraft(ctx, w.caseKey)
+	if err == nil && revision == 0 {
+		record = w.record
+	}
+	return record, revision, err
+}
+
+func (w *workspace) revisionToken(revision int64) string {
+	return fmt.Sprintf("%s-%d", w.caseKey, revision)
+}
+
+func staleReview(out http.ResponseWriter) {
+	out.Header().Set("Content-Type", "text/html; charset=utf-8")
+	out.WriteHeader(http.StatusConflict)
+	out.Write([]byte(`<!doctype html><title>Review updated</title><main><h1>This review changed</h1><p>Another edit was saved. Open the latest review before saving or sharing.</p><a href="/">Open latest review</a></main>`))
 }
