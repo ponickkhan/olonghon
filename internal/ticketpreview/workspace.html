@@ -18,8 +18,10 @@
   <main class="shell">
     <p class="overline">Membership dues</p>
     <div class="intro"><h1 id="title">Cancellation review</h1>
-      <div class="actions"><button id="note">Ticket note</button>{{if .Operator}}{{if .Shared}}<button type="button" id="shareExisting" class="primary">Copy review link</button>{{else}}<form method="post" action="/share"><button id="share" class="primary">Share with reviewer</button></form>{{end}}{{end}}{{if .ShowLink}}<span id="shareLinkReady" hidden></span>{{end}}</div>
+      <div class="actions"><button id="note">Ticket note</button>{{if .Operator}}{{if .Shared}}<button type="button" id="shareExisting" class="primary">Copy review link</button>{{else}}<form method="post" action="/share"><input type="hidden" name="revision" value="{{.Revision}}"><button id="share" class="primary">Share with reviewer</button></form>{{end}}{{end}}{{if .ShowLink}}<span id="shareLinkReady" hidden></span>{{end}}</div>
     </div>
+    {{if .Saved}}<p class="notice" role="status">Evidence saved. Share this version when you’re ready.</p>{{end}}
+    {{if and .Operator .Shared}}<p class="notice">You’re viewing a shared copy. <a href="/">Open the current case</a></p>{{end}}
     <div id="view" hidden>
       <div class="hero">
         <section class="charge" aria-labelledby="chargeHeading">
@@ -38,11 +40,32 @@
         </section>
         <section aria-labelledby="evidenceHeading"><div class="sectionbar"><h2 id="evidenceHeading">Evidence to verify</h2><span class="count" id="openCount"></span></div>
           <div id="checklist"></div>
+          {{if and .Operator (not .Shared)}}<button id="editEvidence" type="button">Edit evidence</button>{{end}}
         </section>
       </div>
     </div>
     <footer class="footer"><span>Read-only assessment</span><span>Local billing workspace</span></footer>
   </main>
+  {{if and .Operator (not .Shared)}}
+  <dialog id="editor" aria-labelledby="editTitle">
+    <form id="evidenceForm" method="post" action="/evidence">
+      <input type="hidden" name="revision" value="{{.Revision}}">
+      <div class="editBody">
+        <h2 id="editTitle">Edit evidence</h2>
+        <p>Record what each source establishes. Leave findings open while you’re still checking.</p>
+        <div id="findingFields"></div>
+        <fieldset><legend>Credit amounts</legend>
+          <div class="amounts"><label>Requested credit (USD)<input id="requested" name="requested" inputmode="decimal" placeholder="Unconfirmed"></label>
+          <label>Team limit for this review (USD)<input id="limit" name="limit" inputmode="decimal" placeholder="Unconfirmed"></label></div>
+        </fieldset>
+      </div>
+      <div class="editFooter">
+        <div role="status" aria-live="polite" aria-atomic="true"><small>Decision preview</small><strong id="proposed"></strong><span id="proposedReason"></span></div>
+        <div class="actions"><button type="submit" id="saveEvidence" class="primary">Save evidence</button><button id="cancelEvidence" type="button">Cancel</button></div>
+      </div>
+    </form>
+  </dialog>
+  {{end}}
   <dialog id="shareDialog" aria-labelledby="shareTitle">
     <h2 id="shareTitle">Share this review</h2>
     <p>
@@ -120,6 +143,60 @@
       }
     }
 
+    {{if and .Operator (not .Shared)}}
+    const form = $("evidenceForm");
+    for (const c of checks) {
+      const section = add($("findingFields"), "fieldset", "");
+      add(section, "legend", c.title);
+      const findingLabel = add(section, "label", "Finding");
+      const select = add(section, "select", "");
+      select.name = select.id = c.key + "_state";
+      findingLabel.htmlFor = select.id;
+      for (const [value, text] of [["unknown", "Open — evidence needed"], ["yes", c.yes], ["no", c.no]]) {
+        if (text) select.add(new Option(text, value));
+      }
+      const refLabel = add(section, "label", "Source reference");
+      const ref = add(section, "textarea", "");
+      ref.name = ref.id = c.key + "_ref";
+      refLabel.htmlFor = ref.id;
+      ref.rows = 2;
+      ref.maxLength = 500;
+      ref.placeholder = "Document, invoice or payment reference and what it shows";
+    }
+    function previewEdits() {
+      try {
+        const evidence = {};
+        for (const {key} of checks) {
+          const state = $(key + "_state").value;
+          const ref = $(key + "_ref");
+          ref.required = state !== "unknown";
+          evidence[key] = {state, ref: ref.value.trim()};
+        }
+        const updated = validate({...current, evidence, requested:parseMoney($("requested").value), limit:parseMoney($("limit").value)});
+        const [,title,reason] = assess(updated);
+        $("proposed").textContent = title;
+        $("proposedReason").textContent = reason;
+        $("saveEvidence").disabled = false;
+      } catch (err) {
+        $("proposed").textContent = "Complete the finding";
+        $("proposedReason").textContent = err.message;
+        $("saveEvidence").disabled = true;
+      }
+    }
+    $("editEvidence").onclick = () => {
+      for (const {key} of checks) {
+        $(key + "_state").value = current.evidence[key].state;
+        $(key + "_ref").value = current.evidence[key].ref;
+      }
+      for (const key of ["requested", "limit"])
+        $(key).value = current[key] === null ? "" : (current[key] / 100).toFixed(2);
+      previewEdits();
+      $("editor").showModal();
+      $("editor").querySelector(".editBody").scrollTop = 0;
+    };
+    form.addEventListener("input", previewEdits);
+    $("cancelEvidence").onclick = () => $("editor").close();
+    {{end}}
     const timelineSources = () => Array.from($("timeline").querySelectorAll("details"));
     function updateSourceButton() {
       const expanded = timelineSources().every(d => d.open);
