@@ -12,7 +12,9 @@ import (
 	"syscall"
 	"time"
 
+	"encoding/json"
 	"github.com/ponickkhan/olonghon/action"
+	"github.com/ponickkhan/olonghon/billing/stripetest"
 	"github.com/ponickkhan/olonghon/internal/gateway"
 	"github.com/ponickkhan/olonghon/postgres"
 	"github.com/ponickkhan/olonghon/sandbox"
@@ -33,6 +35,7 @@ func run() error {
 	}
 	listen := flag.String("listen", "127.0.0.1:8788", "MCP listen address")
 	lose := flag.Bool("lose-first-reply", false, "simulate a lost reply for the first synthetic credit")
+	loseStripe := flag.Bool("lose-first-stripe-reply", false, "discard the first successful Stripe test credit response")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -45,11 +48,28 @@ func run() error {
 	defer store.Close()
 	provider := &postgres.Credits{Store: store}
 	provider.LoseNext.Store(*lose)
-	engine, err := action.New(store, map[string]action.Contract{sandbox.Name: provider}, sandbox.Policy)
+	contracts := map[string]action.Contract{sandbox.Name: provider}
+	policy := sandbox.Policy
+	customer := os.Getenv("OLONGHON_STRIPE_TEST_CUSTOMER")
+	secret := os.Getenv("OLONGHON_STRIPE_TEST_KEY")
+	if secret != "" || customer != "" || *loseStripe {
+		stripe, err := stripetest.New(secret, customer, *loseStripe)
+		if err != nil {
+			return err
+		}
+		contracts[stripetest.Name] = stripe
+		policy = func(actor, name string, input json.RawMessage) bool {
+			if name == stripetest.Name {
+				return actor == sandbox.Actor && stripe.Allows(input)
+			}
+			return sandbox.Policy(actor, name, input)
+		}
+	}
+	engine, err := action.New(store, contracts, policy)
 	if err != nil {
 		return err
 	}
-	handler, err := gateway.New(engine, os.Getenv("OLONGHON_GATEWAY_TOKEN"), os.Getenv("OLONGHON_READ_TOKEN"))
+	handler, err := gateway.New(engine, os.Getenv("OLONGHON_GATEWAY_TOKEN"), os.Getenv("OLONGHON_READ_TOKEN"), customer)
 	if err != nil {
 		return err
 	}

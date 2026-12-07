@@ -15,3 +15,6 @@
 !cmd/
 !cmd/olonghon-gateway/
 !cmd/olonghon-gateway/*.go
+!billing/
+!billing/stripetest/
+!billing/stripetest/*.go

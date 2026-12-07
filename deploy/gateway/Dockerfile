@@ -3,6 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY action ./action
+COPY billing/stripetest ./billing/stripetest
 COPY internal/gateway ./internal/gateway
 COPY sandbox ./sandbox
 COPY postgres ./postgres
