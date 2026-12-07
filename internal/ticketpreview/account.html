@@ -1,8 +1,9 @@
-{{define "brand"}}<strong class="wordmark"><i class="mark" aria-hidden="true"></i>Olonghon</strong>{{end}}
+{{define "mark"}}<img class="mark" src="{{.Mark}}" alt="">{{end}}
+{{define "brand"}}<strong class="wordmark">{{template "mark" .}}Olonghon</strong>{{end}}
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}} · Olonghon</title><style>{{.Style}}</style>
-<header><nav class="shell">{{template "brand"}}<span class="workspace">Local workspace</span></nav></header>
-<main class="shell"><div class="auth"><div class="auth-cover" aria-hidden="true"><i class="mark"></i><strong>Billing<br>review</strong></div>
+<header><nav class="shell">{{template "brand" .}}<span class="workspace">Local workspace</span></nav></header>
+<main class="shell"><div class="auth"><div class="auth-cover" aria-hidden="true">{{template "mark" .}}<strong>Billing<br>review</strong></div>
 <section class="auth-form"><h1>{{.Title}}</h1>
 {{if .ReviewerHome}}<p>Open the case link shared by your operator.</p><form method="post" action="/logout"><button>Sign out</button></form>
 {{else}}<p>Use your operator or reviewer account.</p>{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}

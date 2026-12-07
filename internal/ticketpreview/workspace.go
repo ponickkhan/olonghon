@@ -27,6 +27,12 @@ import (
 //go:embed account.html workspace.html workspace.css
 var assets embed.FS
 
+//go:embed Olonghon-River-Teal-Mark.svg
+var markSVG []byte
+
+// This URL contains only the bundled brand artwork.
+var markURL = template.URL("data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(markSVG))
+
 type SnapshotStore interface {
 	ReadReviewDraft(context.Context, string) (json.RawMessage, int64, error)
 	SaveReviewDraft(context.Context, string, int64, json.RawMessage) (bool, error)
@@ -49,6 +55,7 @@ type workspace struct {
 	css       template.CSS
 }
 type view struct {
+	Mark                                     template.URL
 	Style                                    template.CSS
 	Saved                                    bool
 	Revision                                 string
@@ -110,6 +117,7 @@ func token(size int) string {
 
 func (w *workspace) render(out http.ResponseWriter, name string, status int, v view) {
 	v.Style = w.css
+	v.Mark = markURL
 	var buf bytes.Buffer
 	if err := w.ui.ExecuteTemplate(&buf, name, v); err != nil {
 		http.Error(out, "Could not display review", 500)
@@ -123,7 +131,7 @@ func (w *workspace) serve(out http.ResponseWriter, r *http.Request) {
 	out.Header().Set("Cache-Control", "private, no-store")
 	out.Header().Set("Referrer-Policy", "same-origin")
 	out.Header().Set("X-Content-Type-Options", "nosniff")
-	out.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	out.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	host := (&url.URL{Host: r.Host}).Hostname()
 	if host != "localhost" && !net.ParseIP(host).IsLoopback() {
 		http.Error(out, "Local workspace only", 403)

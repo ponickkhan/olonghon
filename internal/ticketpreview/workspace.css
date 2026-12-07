@@ -26,7 +26,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 header {border-bottom:1px solid var(--line)}
 nav {height:68px;display:flex;align-items:center;gap:18px}
 .wordmark {display:inline-flex;align-items:center;gap:10px;font-size:23px;font-weight:750;letter-spacing:-1.6px;line-height:1}
-.mark {width:25px;height:26px;display:inline-block;background:linear-gradient(100deg,#de5131 0 37%,transparent 37% 45%,#b33821 45% 80%,transparent 80%);transform:skewY(-12deg)}
+.mark {display:block;width:32px;height:32px;flex:none}
 .workspace {border-left:1px solid var(--line);padding-left:17px;color:var(--quiet);font-size:.86rem}
 .identity {margin-left:auto;display:flex;align-items:center;gap:16px;font-size:.86rem;font-weight:600}
 .identity button {border:0;border-left:1px solid var(--line);padding:0 0 0 16px;border-radius:0;color:var(--quiet);font-weight:400}
@@ -82,7 +82,7 @@ dialog .actions {margin-top:18px}
 .auth {display:grid;grid-template-columns:minmax(240px,.85fr) minmax(300px,1fr);max-width:850px;margin:clamp(38px,11vh,120px) auto 0;border-block:1px solid var(--ink)}
 .auth-cover {position:relative;overflow:hidden;min-height:345px;background:#26282e;color:white;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:32px}
 .auth-cover::after {content:"";position:absolute;width:150%;height:100px;right:-45%;bottom:25%;background:repeating-linear-gradient(0deg,transparent 0 13px,#66686c 13px 14px);transform:rotate(-27deg)}
-.auth-cover .mark {height:45px;width:44px;z-index:1}
+.auth-cover .mark {width:58px;height:58px;z-index:1}
 .auth-cover strong {font-size:clamp(2rem,4vw,3.3rem);line-height:.98;letter-spacing:-.06em;z-index:1;font-weight:540}
 .auth-form {padding:35px clamp(24px,4vw,55px);align-self:center}
 .auth-form button {margin-top:20px}
