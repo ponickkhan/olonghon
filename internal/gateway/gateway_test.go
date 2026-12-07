@@ -40,10 +40,10 @@ func TestSharedMCPReceipt(t *testing.T) {
 	}
 	defer e.Close()
 	writer, reader := strings.Repeat("w", 32), strings.Repeat("r", 32)
-	if _, err := gateway.New(e, writer, writer); err == nil {
+	if _, err := gateway.New(e, writer, writer, ""); err == nil {
 		t.Fatal("accepted duplicate credentials")
 	}
-	handler, err := gateway.New(e, writer, reader)
+	handler, err := gateway.New(e, writer, reader, "")
 	if err != nil {
 		t.Fatal(err)
 	}

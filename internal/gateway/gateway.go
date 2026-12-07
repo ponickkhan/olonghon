@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/ponickkhan/olonghon/action"
+	"github.com/ponickkhan/olonghon/billing/stripetest"
 	"github.com/ponickkhan/olonghon/sandbox"
 )
 
@@ -35,7 +36,7 @@ func toolResult(result any, err error) (*mcp.CallToolResult, any, error) {
 	return nil, result, nil
 }
 
-func server(e *action.Engine, write bool) *mcp.Server {
+func server(e *action.Engine, write bool, stripeCustomer string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "olonghon", Version: "1"}, nil)
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	mcp.AddTool(s, &mcp.Tool{Name: "get_receipt", Description: "Read a stored receipt for a business operation ID.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in operation) (*mcp.CallToolResult, any, error) {
@@ -52,6 +53,19 @@ func server(e *action.Engine, write bool) *mcp.Server {
 		return toolResult(page, err)
 	})
 	if write {
+		if stripeCustomer != "" {
+			type stripeCredit struct {
+				ID     string `json:"operation_id" jsonschema:"Reuse the same support ticket ID across retries."`
+				Amount int64  `json:"amount_cents" jsonschema:"USD cents to credit to the configured Stripe test customer (1 to 100)."`
+			}
+			mcp.AddTool(s, &mcp.Tool{Name: "submit_stripe_test_credit", Description: "Issue a USD invoice-balance credit to the configured Stripe test customer. Reuse the original operation ID. Reconcile an unknown result.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, in stripeCredit) (*mcp.CallToolResult, any, error) {
+				raw, err := json.Marshal(stripetest.Credit{Customer: stripeCustomer, Amount: in.Amount})
+				if err != nil {
+					return nil, nil, err
+				}
+				return toolResult(e.Submit(ctx, sandbox.Actor, action.Request{ID: in.ID, Action: stripetest.Name, Input: raw}))
+			})
+		}
 		mcp.AddTool(s, &mcp.Tool{Name: "submit_credit", Description: "Request a synthetic service credit under host policy. Reuse the original operation ID. An unknown receipt requires readback.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, in submitCredit) (*mcp.CallToolResult, any, error) {
 			raw, err := json.Marshal(sandbox.Credit{Account: in.Account, Units: in.Units})
 			if err != nil {
@@ -68,13 +82,13 @@ func server(e *action.Engine, write bool) *mcp.Server {
 
 // New binds each capability to a separate stateless MCP server. A read-only
 // credential cannot select a write tool even if the caller already knows its name.
-func New(e *action.Engine, writer, reader string) (http.Handler, error) {
+func New(e *action.Engine, writer, reader, stripeCustomer string) (http.Handler, error) {
 	if len(writer) < 32 || (reader != "" && (len(reader) < 32 || reader == writer)) {
 		return nil, errors.New("set distinct gateway tokens of at least 32 characters")
 	}
 	writeHash, readHash := sha256.Sum256([]byte(writer)), sha256.Sum256([]byte(reader))
 	transport := func(write bool) http.Handler {
-		s := server(e, write)
+		s := server(e, write, stripeCustomer)
 		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 64 << 10})
 	}
 	writeHandler, readHandler := transport(true), transport(false)

@@ -1,0 +1,5 @@
+services:
+  gateway:
+    environment:
+      OLONGHON_STRIPE_TEST_KEY: ${OLONGHON_STRIPE_TEST_KEY:?set a Stripe sandbox key}
+      OLONGHON_STRIPE_TEST_CUSTOMER: ${OLONGHON_STRIPE_TEST_CUSTOMER:?set a dedicated sandbox customer}

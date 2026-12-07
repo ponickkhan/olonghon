@@ -51,6 +51,8 @@ docker compose --env-file deploy/gateway/gateway.env -f deploy/gateway/compose.y
 
 The built-in action is fictional service credit. The policy allows up to 100 units per operation on `demo-account`. A new operation ID creates a separate business intent. Hosts integrating a real provider must own the mapping from business intent to ID.
 
+To exercise an external billing ledger, follow the [Stripe sandbox lost-reply trial](stripe-test.md).
+
 ## Operate the pilot
 
 Stop the services with `docker compose --env-file deploy/gateway/gateway.env -f deploy/gateway/compose.yaml down`. The named PostgreSQL volume retains the journal. Restart with the start script. To rotate a gateway token, replace it in the environment file, restart the service, and give the new credential to the intended clients. Changing the database password separately requires changing the PostgreSQL role password as well.
