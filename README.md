@@ -8,6 +8,10 @@ Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](de
 
 **First billing team?** [Self-host the Stripe sandbox pilot and work a support ticket](deploy/gateway/billing-pilot.md). Set your own USD credit limit, issue a credit using your ticket ID, and have a teammate check the receipt.
 
+### Preview a cancellation ticket
+
+Open the [ticket preview](internal/ticketpreview/preview.html) by downloading the HTML file and opening it in a browser. On a running gateway, visit `/tickets/preview`. Choose **New preview** to enter a dues draft or **Open review file** to reopen a teammate’s assessment. The checklist evaluates the supplied records and a manually entered credit limit. Use **Ticket note** for a support-system handoff or **Save review file** to keep your work. The page runs locally in the browser, uses no provider credentials and performs no billing actions. Closing the tab discards unsaved edits.
+
 ## How policy mediation works
 
 ![An agent submits an intent. Olonghon checks host policy and journals the decision. A fresh allowed operation can reach the provider. Readback determines the receipt status.](docs/architecture/policy-mediation.svg)

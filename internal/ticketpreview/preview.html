@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+  />
+  <title>Ticket preview · Olonghon</title>
+  <style>
+    :root {
+      font:
+        16px/1.55 "Inter",
+        system-ui,
+        sans-serif;
+      color: #172c29;
+      background: #f5f6f2;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+    }
+    header {
+      background: #173e38;
+      color: #fff;
+    }
+    nav,
+    main {
+      max-width: 1080px;
+      margin: auto;
+      padding: 18px 28px;
+    }
+    nav,
+    .toolbar,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    nav strong {
+      font:
+        600 24px Georgia,
+        serif;
+    }
+    nav span {
+      color: #ccded8;
+      font-size: 14px;
+    }
+    main {
+      padding-top: 36px;
+      padding-bottom: 60px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font:
+        500 clamp(32px, 5vw, 49px)/1.15 Georgia,
+        serif;
+      letter-spacing: -0.03em;
+    }
+    h2 {
+      font-size: 20px;
+      letter-spacing: -0.025em;
+    }
+    h3 {
+      font-size: 16px;
+      margin: 0 0 4px;
+    }
+    .muted,
+    small {
+      color: #4c615b;
+    }
+    button {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      background: #fff;
+      color: #20483f;
+      border: 1px solid #9cafa7;
+      border-radius: 7px;
+      padding: 9px 14px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #21574a;
+      border-color: #21574a;
+      color: #fff;
+    }
+    button:hover {
+      filter: brightness(0.96);
+    }
+    button:focus-visible,
+    summary:focus-visible,
+    :focus-visible {
+      outline: 3px solid #4079ad;
+      outline-offset: 3px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .panel,
+    .decision {
+      background: #fff;
+      border: 1px solid #d4ddd5;
+      border-radius: 12px;
+      padding: 23px;
+      margin-top: 20px;
+    }
+    .decision {
+      border-left: 5px solid #ae7627;
+      background: #fff8e9;
+    }
+    .decision[data-state="eligible"] {
+      background: #eaf5eb;
+      border-left-color: #427b59;
+    }
+    .decision[data-state="ineligible"] {
+      background: #fff1ee;
+      border-left-color: #9a4b41;
+    }
+    .decision h2 {
+      font:
+        500 28px Georgia,
+        serif;
+      margin: 5px 0;
+    }
+    .kicker {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.12fr 1fr;
+      gap: 18px;
+    }
+    .item {
+      border-top: 1px solid #e0e6de;
+      padding: 14px 0;
+    }
+    .item:last-child {
+      padding-bottom: 0;
+    }
+    .item:first-of-type {
+      margin-top: 14px;
+    }
+    .money {
+      font:
+        500 40px Georgia,
+        serif;
+      margin: 8px 0;
+    }
+    .tag {
+      font-size: 13px;
+      color: #74501c;
+    }
+    .evidence {
+      margin-top: 8px;
+      color: #425952;
+      overflow-wrap: anywhere;
+    }
+    .evidence summary {
+      cursor: pointer;
+      font-size: 14px;
+      color: #225e50;
+    }
+    .foot {
+      margin-top: 16px;
+    }
+    .notice {
+      min-height: 1.5em;
+      margin-top: 8px;
+      color: #335c50;
+    }
+    dialog {
+      color: inherit;
+      width: min(620px, 96vw);
+      max-height: 88vh;
+      border: 1px solid #9cafa7;
+      border-radius: 12px;
+      padding: 24px;
+    }
+    dialog::backdrop {
+      background: #152d2799;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin: 12px 0 4px;
+    }
+    input,
+    select,
+    textarea {
+      width: 100%;
+      font: inherit;
+      color: inherit;
+      padding: 8px;
+      border: 1px solid #9cafa7;
+      border-radius: 5px;
+      background: white;
+    }
+    fieldset {
+      border: 0;
+      border-top: 1px solid #cad7ce;
+      margin: 17px 0;
+      padding: 8px 0;
+    }
+    legend {
+      font-weight: 700;
+    }
+    dialog .actions {
+      margin: 16px 0 0;
+    }
+    .error {
+      color: #943d30;
+    }
+    .summary {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    section,
+    article,
+    header {
+      overflow-wrap: anywhere;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 710px) {
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      main,
+      nav {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      .panel,
+      .decision {
+        padding: 18px;
+      }
+      .toolbar {
+        align-items: flex-start;
+      }
+      .toolbar .actions {
+        margin-top: 8px;
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <strong>Olonghon</strong
+      ><span>Billing workspace &nbsp; / &nbsp; Read-only preview</span>
+    </nav>
+  </header>
+  <main>
+    <div class="toolbar">
+      <h1 id="title">Ticket preview</h1>
+      <div class="actions">
+        <button id="open">Open review file</button
+        ><button id="new">New preview</button>
+      </div>
+    </div>
+    <p id="subtitle" class="muted"></p>
+    <section id="empty" class="panel">
+      <h2>Review a cancellation charge</h2>
+      <p>
+        Start with the charge shown on the billing record. You can leave unknown
+        details blank and see exactly what to check next.
+      </p>
+    </section>
+    <div id="view" hidden>
+      <section class="decision" id="decision">
+        <span class="kicker">Credit decision</span>
+        <h2 id="verdict"></h2>
+        <p id="reason"></p>
+      </section>
+      <div class="grid">
+        <div>
+          <section class="panel">
+            <h2>Charge under review</h2>
+            <div id="amount" class="money"></div>
+            <p id="chargeDetail"></p>
+            <div id="chargeSource"></div>
+          </section>
+          <section class="panel">
+            <h2>Billing timeline</h2>
+            <div id="timeline"></div>
+          </section>
+        </div>
+        <section class="panel">
+          <div class="row">
+            <h2>Evidence checklist</h2>
+            <button id="edit">Edit evidence</button>
+          </div>
+          <div id="checklist"></div>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="row">
+          <div>
+            <h2>Hand off to a reviewer</h2>
+            <p class="muted">
+              Copy the assessment into your ticket or save a file a teammate can
+              reopen.
+            </p>
+          </div>
+          <div class="actions">
+            <button id="note" class="primary">Ticket note</button
+            ><button id="save">Save review file</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p class="foot muted">
+      This preview runs in your browser. It cannot issue a credit or update a
+      support ticket.
+    </p>
+    <p id="notice" class="notice" role="status"></p>
+    <input type="file" accept=".json,application/json" id="upload" hidden />
+  </main>
+  <dialog id="editor">
+    <form id="form">
+      <h2 id="editorTitle">Review evidence</h2>
+      <p class="muted">
+        Use the records you have. Leave unverified items open.
+      </p>
+      <label for="caseName">Ticket ID or case label</label
+      ><input id="caseName" maxlength="160" required />
+      <label for="dollars">Dues draft amount (USD)</label
+      ><input id="dollars" required inputmode="decimal" placeholder="0.00" />
+      <label for="when">Draft date</label
+      ><input id="when" type="date" required />
+      <label for="source">Billing record reference</label
+      ><input
+        id="source"
+        required
+        maxlength="500"
+        placeholder="Export and row, or a ledger reference"
+      />
+      <div id="fields"></div>
+      <label for="requested"
+        >Requested invoice credit (USD, if documented)</label
+      ><input id="requested" inputmode="decimal" placeholder="Unknown" />
+      <label for="limit">Team’s per-credit limit (USD, if known)</label
+      ><input id="limit" inputmode="decimal" placeholder="Unknown" />
+      <p class="error" id="err" role="alert"></p>
+      <div class="actions">
+        <button class="primary" type="submit">Update preview</button
+        ><button type="button" id="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="handoff">
+    <h2>Ticket note</h2>
+    <p id="summary" class="summary"></p>
+    <div class="actions">
+      <button id="copy" class="primary">Copy note</button
+      ><button id="close">Close</button>
+    </div>
+  </dialog>
+  <script id="initial" type="application/json">
+    null
+  </script>
+  <script id="review-rules">
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const checks = [
+      {
+        key: "terms",
+        title: "Cancellation and final dues",
+        ask: "Find the signed terms and cancellation confirmation. Check the effective date and final-dues rule.",
+        yes: "Final-dues rule and effective date confirmed",
+        no: null,
+      },
+      {
+        key: "period",
+        title: "Invoice service period",
+        ask: "Find the dates covered by this invoice and compare them with the cancellation terms.",
+        yes: "Terms and covered dates show this charge was not owed",
+        no: "Terms and covered dates show this charge was owed",
+      },
+      {
+        key: "settled",
+        title: "Settlement and prior credits",
+        ask: "Match the draft to a settled payment. Check for a return, reversal or credit already issued.",
+        yes: "Full charge settled and remains uncredited",
+        no: "No outstanding amount to credit",
+      },
+    ];
+    let current = null,
+      draft = null;
+    const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const money = (c) =>
+      (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+    const day = (d) =>
+      new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+    const string = (v, n) =>
+      typeof v === "string" && v.trim().length > 0 && v.length <= n;
+    const date = (v) =>
+      typeof v === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+      !isNaN(Date.parse(v + "T12:00:00Z")) &&
+      new Date(v + "T12:00:00Z").toISOString().slice(0, 10) === v;
+    const cents = (v) => Number.isSafeInteger(v) && v > 0 && v <= 99999999999;
+    function parseMoney(v) {
+      if (!v.trim()) return null;
+      if (!/^\d+(\.\d{1,2})?$/.test(v.trim()))
+        throw Error("Enter a USD amount with up to two decimal places.");
+      const [units, fraction = ""] = v.trim().split(".");
+      const n = Number(units) * 100 + Number(fraction.padEnd(2, "0"));
+      if (!cents(n))
+        throw Error("Enter an amount above zero and below $1 billion.");
+      return n;
+    }
+    function validate(x) {
+      if (
+        !x ||
+        x.version !== 1 ||
+        !string(x.label, 160) ||
+        !cents(x.charge) ||
+        !date(x.date) ||
+        !string(x.source, 500)
+      )
+        throw Error(
+          "A review needs a case label, positive charge, valid draft date and billing source.",
+        );
+      if (
+        !Array.isArray(x.timeline) ||
+        x.timeline.length > 150 ||
+        x.timeline.some(
+          (e) =>
+            !e ||
+            !date(e.date) ||
+            !string(e.label, 240) ||
+            !string(e.source, 500),
+        )
+      )
+        throw Error("Invalid timeline record.");
+      if (!x.evidence || typeof x.evidence !== "object")
+        throw Error("Missing evidence checklist.");
+      for (const c of checks) {
+        const e = x.evidence[c.key];
+        if (
+          !e ||
+          !["unknown", "yes", ...(c.no ? ["no"] : [])].includes(e.state) ||
+          typeof e.ref !== "string" ||
+          e.ref.length > 500 ||
+          (e.state !== "unknown" && !e.ref.trim())
+        )
+          throw Error("Add a source for each verified finding.");
+      }
+      for (const k of ["requested", "limit"])
+        if (!own(x, k) || (x[k] !== null && !cents(x[k])))
+          throw Error("Invalid requested amount or credit limit.");
+      return x;
+    }
+    function assess(x) {
+      const e = x.evidence;
+      if (e.settled.state === "no")
+        return [
+          "ineligible",
+          "Credit not supported",
+          "The payment review found no outstanding amount to credit.",
+        ];
+      if (e.terms.state === "yes" && e.period.state === "no")
+        return [
+          "ineligible",
+          "Credit not supported",
+          "The verified terms and invoice period show this charge was owed.",
+        ];
+      if (x.requested !== null && x.requested > x.charge)
+        return [
+          "ineligible",
+          "Requested amount exceeds the charge",
+          "Review the requested amount against this dues draft.",
+        ];
+      if (x.requested !== null && x.limit !== null && x.requested > x.limit)
+        return [
+          "ineligible",
+          "Above the stated credit limit",
+          "The requested invoice credit exceeds the limit entered for this review.",
+        ];
+      if (checks.some((c) => e[c.key].state !== "yes"))
+        return [
+          "hold",
+          "Hold for evidence",
+          "Keep the credit on hold until the billing records establish that an uncredited payment was collected for dues the member did not owe.",
+        ];
+      if (x.requested === null || x.limit === null)
+        return [
+          "hold",
+          "Confirm the credit amount and limit",
+          "The billing evidence supports a correction. Check the requested invoice credit against the team’s limit.",
+        ];
+      return [
+        "eligible",
+        "Ready for authorized review",
+        "The documented request is within the stated limit and the evidence supports an invoice credit. A billing approver must authorize any payment action.",
+      ];
+    }
+  </script>
+  <script>
+    "use strict";
+    function add(parent, tag, txt, cls) {
+      const el = document.createElement(tag);
+      el.textContent = txt;
+      if (cls) el.className = cls;
+      parent.append(el);
+      return el;
+    }
+    function evidence(parent, src) {
+      const d = add(parent, "details", "", "evidence");
+      add(d, "summary", "View source");
+      add(d, "p", src);
+    }
+    function listItem(parent, title, detail) {
+      const node = add(parent, "div", "", "item");
+      add(node, "h3", title);
+      add(node, "p", detail, "muted");
+      return node;
+    }
+    function render(x) {
+      current = x;
+      const v = assess(x);
+      $("empty").hidden = true;
+      $("view").hidden = false;
+      $("title").textContent = x.label;
+      $("subtitle").textContent = "Membership dues · Cancellation review";
+      $("decision").dataset.state = v[0];
+      $("verdict").textContent = v[1];
+      $("reason").textContent = v[2];
+      $("amount").textContent = money(x.charge);
+      $("chargeDetail").textContent =
+        "Dues draft recorded " + day(x.date) + ".";
+      $("chargeSource").replaceChildren();
+      evidence($("chargeSource"), x.source);
+      $("timeline").replaceChildren();
+      for (const t of [
+        ...x.timeline,
+        {
+          date: x.date,
+          label: "Dues draft recorded · " + money(x.charge),
+          source: x.source,
+        },
+      ].sort((a, b) => a.date.localeCompare(b.date))) {
+        const item = listItem($("timeline"), day(t.date), t.label);
+        evidence(item, t.source);
+      }
+      $("checklist").replaceChildren();
+      for (const c of checks) {
+        const e = x.evidence[c.key];
+        const item = listItem(
+          $("checklist"),
+          c.title,
+          e.state === "unknown" ? c.ask : e.state === "yes" ? c.yes : c.no,
+        );
+        add(
+          item,
+          "span",
+          e.state === "unknown" ? "Evidence needed" : "Source supplied",
+          "tag",
+        );
+        if (e.ref) evidence(item, e.ref);
+      }
+      listItem(
+        $("checklist"),
+        "Amount and policy",
+        "Requested credit: " +
+          (x.requested === null ? "unconfirmed" : money(x.requested)) +
+          ". Team limit: " +
+          (x.limit === null ? "unconfirmed" : money(x.limit)) +
+          ".",
+      );
+    }
+    function blank() {
+      return {
+        version: 1,
+        label: "",
+        date: "",
+        charge: null,
+        source: "",
+        requested: null,
+        limit: null,
+        timeline: [],
+        evidence: Object.fromEntries(
+          checks.map((c) => [c.key, { state: "unknown", ref: "" }]),
+        ),
+      };
+    }
+    for (const c of checks) {
+      const group = add($("fields"), "fieldset", "");
+      add(group, "legend", c.title);
+      const stateLabel = add(group, "label", "Finding");
+      stateLabel.htmlFor = c.key;
+      const sel = add(group, "select", "");
+      sel.id = c.key;
+      for (const [v, t] of [
+        ["unknown", "Evidence still needed"],
+        ["yes", c.yes],
+        ...(c.no ? [["no", c.no]] : []),
+      ]) {
+        const opt = add(sel, "option", t);
+        opt.value = v;
+      }
+      const refLabel = add(group, "label", "Source reference");
+      refLabel.htmlFor = c.key + "Ref";
+      const ref = add(group, "input", "");
+      ref.id = c.key + "Ref";
+      ref.maxLength = 500;
+      ref.placeholder = "Document, date or billing record";
+      sel.onchange = () => {
+        ref.required = sel.value !== "unknown";
+      };
+    }
+    function openEditor(x) {
+      draft = x || blank();
+      $("editorTitle").textContent = x
+        ? "Edit review evidence"
+        : "New cancellation preview";
+      $("err").textContent = "";
+      for (const [id, val] of [
+        ["caseName", draft.label],
+        [
+          "dollars",
+          draft.charge === null ? "" : (draft.charge / 100).toFixed(2),
+        ],
+        ["when", draft.date],
+        ["source", draft.source],
+      ]) {
+        $(id).value = val;
+        $(id).readOnly = !!x;
+      }
+      for (const id of ["requested", "limit"])
+        $(id).value = draft[id] === null ? "" : (draft[id] / 100).toFixed(2);
+      for (const c of checks) {
+        $(c.key).value = draft.evidence[c.key].state;
+        $(c.key + "Ref").value = draft.evidence[c.key].ref;
+        $(c.key).onchange();
+      }
+      $("editor").showModal();
+    }
+    $("edit").onclick = () => openEditor(current);
+    $("new").onclick = () => openEditor(null);
+    $("cancel").onclick = () => $("editor").close();
+    $("form").onsubmit = (ev) => {
+      ev.preventDefault();
+      try {
+        const x = {
+          ...draft,
+          label: $("caseName").value.trim(),
+          charge: parseMoney($("dollars").value),
+          date: $("when").value,
+          source: $("source").value.trim(),
+          requested: parseMoney($("requested").value),
+          limit: parseMoney($("limit").value),
+          evidence: Object.fromEntries(
+            checks.map((c) => [
+              c.key,
+              { state: $(c.key).value, ref: $(c.key + "Ref").value.trim() },
+            ]),
+          ),
+        };
+        render(validate(x));
+        $("editor").close();
+        $("notice").textContent =
+          "Preview updated in this tab. Use Save review file to keep a copy.";
+      } catch (e) {
+        $("err").textContent = e.message;
+      }
+    };
+    $("open").onclick = () => $("upload").click();
+    $("upload").onchange = async (ev) => {
+      const f = ev.target.files[0];
+      if (!f) return;
+      try {
+        if (f.size > 512000) throw Error("The review file exceeds 500 KB.");
+        render(validate(JSON.parse(await f.text())));
+        $("notice").textContent = "Review file opened.";
+      } catch (e) {
+        $("notice").textContent = "Could not open this review. " + e.message;
+      }
+      ev.target.value = "";
+    };
+    $("save").onclick = () => {
+      const a = document.createElement("a");
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(current, null, 2)], {
+          type: "application/json",
+        }),
+      );
+      a.href = url;
+      a.download =
+        "olonghon-" +
+        current.label.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 80) +
+        ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      $("notice").textContent = "Review file prepared for download.";
+    };
+    function note(x) {
+      const lines = [
+        x.label,
+        "Dues draft: " + money(x.charge) + " on " + day(x.date),
+        "Billing record: " + x.source,
+        "Decision: " + assess(x)[1],
+        assess(x)[2],
+      ];
+      for (const t of x.timeline)
+        lines.push(day(t.date) + " · " + t.label + " (" + t.source + ")");
+      for (const c of checks) {
+        const e = x.evidence[c.key];
+        lines.push(
+          c.title +
+            " — " +
+            (e.state === "unknown"
+              ? "Open: " + c.ask
+              : e.state === "yes"
+                ? c.yes
+                : c.no) +
+            (e.ref ? " (" + e.ref + ")" : ""),
+        );
+      }
+      lines.push(
+        "Requested invoice credit: " +
+          (x.requested === null ? "unconfirmed" : money(x.requested)),
+        "Team limit: " + (x.limit === null ? "unconfirmed" : money(x.limit)),
+        "Read-only assessment. No credit issued by this preview.",
+      );
+      return lines.join("\n");
+    }
+    $("note").onclick = () => {
+      $("summary").textContent = note(current);
+      $("copy").textContent = "Copy note";
+      $("handoff").showModal();
+    };
+    $("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("summary").textContent);
+        $("copy").textContent = "Copied";
+      } catch {
+        const r = document.createRange();
+        r.selectNodeContents($("summary"));
+        const s = getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        $("copy").textContent = "Text selected · use Copy";
+      }
+    };
+    $("close").onclick = () => $("handoff").close();
+    const initial = JSON.parse($("initial").textContent);
+    if (initial) render(validate(initial));
+  </script>
+</html>
