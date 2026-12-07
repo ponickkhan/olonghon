@@ -17,6 +17,9 @@ import (
 //go:embed migrations/001_runtime.sql
 var migration string
 
+//go:embed migrations/002_conflicts.sql
+var conflictMigration string
+
 type Store struct{ pool *pgxpool.Pool }
 
 func Open(ctx context.Context, dsn string) (*Store, error) {
@@ -45,9 +48,17 @@ CREATE TABLE IF NOT EXISTS olonghon.migrations(version integer PRIMARY KEY);`)
 			if _, err = tx.Exec(ctx, migration); err != nil {
 				return err
 			}
-			_, err = tx.Exec(ctx, "INSERT INTO olonghon.migrations(version) VALUES(1)")
-			return err
+			if _, err = tx.Exec(ctx, "INSERT INTO olonghon.migrations(version) VALUES(1)"); err != nil {
+				return err
+			}
+			fallthrough
 		case 1:
+			if _, err = tx.Exec(ctx, conflictMigration); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, "INSERT INTO olonghon.migrations(version) VALUES(2)")
+			return err
+		case 2:
 			return nil
 		default:
 			return fmt.Errorf("unsupported journal schema version %d", ver)

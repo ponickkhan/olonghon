@@ -28,11 +28,14 @@ def main():
                 assert client.get("cross-client")["status"] == "verified"
                 assert client.reconcile("cross-client") == client.submit("cross-client", "credits.issue.v1", value)
                 try:
-                    client.submit("cross-client", "credits.issue.v1", {**value, "units": 26})
+                    client.submit("cross-client", "credits.issue.v1", {**value, "units": 50})
                 except OlonghonError as err:
                     assert err.status == 409
                 else:
                     raise AssertionError("Changed input accepted")
+                conflict = client.get_conflict("cross-client")
+                assert conflict["rejected_request"]["input"]["units"] == 26  # First rejection, from Node.
+                assert conflict["original_receipt"] == client.get("cross-client")
                 print("PASS: Python and typed JS client share one operation, receipt, denial and conflict semantics.")
             finally:
                 server.terminate()

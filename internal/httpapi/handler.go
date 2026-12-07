@@ -11,7 +11,7 @@ import (
 	"github.com/ponickkhan/olonghon/sandbox"
 )
 
-func reply(w http.ResponseWriter, result action.Receipt, err error) {
+func reply(w http.ResponseWriter, result any, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	if err == nil {
@@ -31,8 +31,12 @@ func reply(w http.ResponseWriter, result action.Receipt, err error) {
 	if status == http.StatusInternalServerError {
 		message = "runtime error"
 	}
+	body := map[string]string{"error": message}
+	if status == http.StatusConflict {
+		body["code"] = "operation_conflict"
+	}
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]string{"error": message})
+	json.NewEncoder(w).Encode(body)
 }
 
 func New(e *action.Engine, host string) http.Handler {
@@ -55,6 +59,10 @@ func New(e *action.Engine, host string) http.Handler {
 	})
 	mux.HandleFunc("GET /v1/operations/{id}", func(w http.ResponseWriter, r *http.Request) {
 		result, err := e.GetContext(r.Context(), sandbox.Actor, r.PathValue("id"))
+		reply(w, result, err)
+	})
+	mux.HandleFunc("GET /v1/operations/{id}/conflict", func(w http.ResponseWriter, r *http.Request) {
+		result, err := e.GetConflict(r.Context(), sandbox.Actor, r.PathValue("id"))
 		reply(w, result, err)
 	})
 	mux.HandleFunc("POST /v1/operations/{id}/reconcile", func(w http.ResponseWriter, r *http.Request) {

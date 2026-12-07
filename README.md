@@ -169,7 +169,10 @@ The journal and provider commit independently. A crash after the journal claim a
 | --- | --- | --- |
 | POST | /v1/operations | Submit JSON with `id`, `action` and `input`. Returns a receipt, including for policy denials. |
 | GET | /v1/operations/{id} | Read the persisted receipt for the current actor. |
+| GET | /v1/operations/{id}/conflict | Read the first rejected change to the actor’s operation ID. Returns 404 when no conflict has been recorded. |
 | POST | /v1/operations/{id}/reconcile | Try provider readback for an unknown receipt. |
+
+A changed retry receives HTTP 409 with `code: operation_conflict`. The built-in journals keep the original receipt as observed at rejection, the first conflicting normalized request, and its UTC timestamp. Later conflicts preserve that first record. Use `get_conflict(id)` in the Python source SDK or `getConflict(id)` in the TypeScript source SDK. For the current execution status, read the original receipt. Older journals begin collecting evidence on upgrade. PostgreSQL schema v2 requires upgrading the API and worker together before restarting them.
 
 The embedded profile uses bbolt for single-process local durability. The self-test and client service keep the synthetic provider ledger in a separate database. This embedded profile runs offline once Go dependencies have been cached.
 

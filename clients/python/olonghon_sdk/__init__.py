@@ -33,5 +33,8 @@ class Olonghon:
     def get(self, operation_id):
         return self._request("GET", "/v1/operations/" + quote(operation_id, safe=""))
 
+    def get_conflict(self, operation_id):
+        return self._request("GET", "/v1/operations/" + quote(operation_id, safe="") + "/conflict")
+
     def reconcile(self, operation_id):
         return self._request("POST", "/v1/operations/" + quote(operation_id, safe="") + "/reconcile")
