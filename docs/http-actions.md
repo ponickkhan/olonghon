@@ -2,6 +2,59 @@
 
 Olonghon loads a host-owned action configuration at startup. Callers supply a stable operation ID and input. The host chooses the endpoint, credentials, allowed values, and action version. The same configuration works with the local REST runtime and the self-hosted MCP gateway.
 
+## Run from pip or npm
+
+In a project directory with your own `actions.json`, choose either SDK. Each package includes the local REST runtime for macOS, Linux and Windows on x64 and ARM64.
+
+**Python 3.9+** (use a virtual environment):
+
+```sh
+python -m pip install -U olonghon-sdk
+olonghon-sdk serve --actions ./actions.json --state .olonghon
+```
+
+**Node 18+**:
+
+```sh
+npm install olonghon-sdk
+npx olonghon-sdk serve --actions ./actions.json --state .olonghon
+```
+
+For example, to connect a service that creates support tasks, save this as `actions.json` and replace the URL with your service’s endpoint:
+
+```json
+{
+  "actions": [{
+    "name": "tasks.create.v1",
+    "description": "Create a task in a named work queue.",
+    "endpoint": "https://your-service.example/tasks",
+    "fields": ["queue", "title"],
+    "allow": {"queue": ["support"]}
+  }]
+}
+```
+
+Leave the runtime running. From a second terminal in the same environment, submit through the installed client:
+
+```python
+from olonghon_sdk import Olonghon
+receipt = Olonghon().submit("intake-42", "tasks.create.v1",
+                           {"queue": "support", "title": "Follow up on onboarding"})
+print(receipt)
+```
+
+Or in a Node ES module:
+
+```js
+import { Olonghon } from "olonghon-sdk";
+const client = new Olonghon();
+console.log(await client.submit("intake-42", "tasks.create.v1", {
+  queue: "support", title: "Follow up on onboarding"
+}));
+```
+
+Both clients default to the runtime at `http://127.0.0.1:8787`. Reuse the same state directory and operation ID on restart to keep receipts and replay protection. The service implements the write and readback contract below.
+
 ## Try a task service
 
 With Go and Python 3 installed, start the included task service from a source checkout:

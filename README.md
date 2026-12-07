@@ -6,6 +6,8 @@ Olonghon mediates actions proposed by AI agents. The host registers an action co
 
 ## Connect your own tool
 
+Install either SDK and start the bundled runtime with `olonghon-sdk serve --actions ./actions.json` (npm: `npx olonghon-sdk serve --actions ./actions.json`). [Run from pip or npm](docs/http-actions.md#run-from-pip-or-npm)
+
 Give Olonghon a versioned action name, its required fields, an allow rule, and an HTTP endpoint in a host-owned [configuration file](examples/task-service/actions.json). Your service can run in any language. It accepts the action with an idempotency key and exposes a lookup by that key so Olonghon can verify what happened.
 
 For example, a task service can allow a support agent to create tasks in the `support` queue. A Python client can submit the task, a TypeScript client can retrieve its receipt, and an MCP client can discover configured actions with `list_actions`. [Connect a service and run the task example](docs/http-actions.md)
