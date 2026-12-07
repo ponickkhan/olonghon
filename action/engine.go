@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 )
 
 var (
@@ -136,6 +137,12 @@ func (e *Engine) Submit(ctx context.Context, actor string, req Request) (Receipt
 		return Receipt{}, err
 	}
 	if r.Action != req.Action || !bytes.Equal(r.Input, input) {
+		if journal, ok := e.store.(ConflictJournal); ok {
+			record := ConflictRecord{Original: r, Rejected: req, RecordedAt: time.Now().UTC()}
+			if err := journal.RecordConflict(ctx, key, record); err != nil {
+				return Receipt{}, err
+			}
+		}
 		return Receipt{}, ErrConflict
 	}
 	if r.Status != Unknown {

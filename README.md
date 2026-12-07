@@ -6,6 +6,32 @@ Olonghon mediates actions proposed by AI agents. The host registers an action co
 
 Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](deploy/gateway/README.md). Both clients can work on the same operation and verify its receipt.
 
+## How policy mediation works
+
+![An agent submits an intent. Olonghon checks host policy and journals the decision. A fresh allowed operation can reach the provider. Readback determines the receipt status.](docs/architecture/policy-mediation.svg)
+
+In the bundled example, host policy allows `demo-agent` to issue up to 100 credits to `demo-account`. A request for 101 is journaled as `denied` and stops there.
+
+If a provider applies a credit and its reply gets lost, the receipt stays `unknown`. Reconciliation reads the provider’s record using the original key. Once the evidence matches, the receipt becomes `verified`. Replaying the same operation ID and input returns that receipt. Changing the action or input under the same ID produces a conflict.
+
+This boundary depends on the host keeping provider write credentials in the adapter. [See the action engine](action/engine.go) and [receipt states](#receipts-and-recovery).
+
+## Watch a Stripe credit survive a lost reply
+
+![Side-by-side replay. Codex submits a 25-cent credit and receives an unknown receipt. Claude Code verifies it. After replay, Codex requests $1.01 on a fresh ID. Claude reads the denial and Stripe still shows only the original 25-cent credit.](docs/demo/stripe-credit-replay.gif)
+
+The left panel follows Codex and Claude Code. The right panel shows the customer’s Stripe sandbox ledger. The 25¢ credit survives a lost reply and a replay. Codex then requests **$1.01** under a fresh operation ID. The host’s **$1.00 per-credit limit** produces a `denied` receipt. Claude reads it and compares the Stripe snapshots taken before and after the request. Both show the same 25¢ adjustment and a −$0.25 balance. [Stripe integration and trial instructions](https://github.com/ponickkhan/olonghon/blob/300619cb3e092b6ae21439b485c7e2df12ff7ec9/deploy/gateway/stripe-test.md)
+
+**Run this demo in your own Stripe sandbox.** From a clone of this repository, run:
+
+```sh
+make stripe-demo
+```
+
+Have Git, Make, Python 3.9+, Docker with Compose 2.20.2+, and signed-in Codex and Claude Code CLIs available. Enter your Stripe sandbox key at the hidden prompt, or supply it through `OLONGHON_STRIPE_TEST_KEY`. The key needs permission to create and read customers and customer balance transactions. The clients use your normal model access.
+
+Each run creates a new sandbox customer and checks both the allowed credit and the over-limit request. The runner reads Stripe directly and gives Claude the before-and-after transaction IDs and balances. For the denial check, Claude has a read-only gateway credential. The final pass requires a stored denial without a provider reference and exactly one Stripe transaction: the original credit. The demo fetches the pinned gateway source, removes its temporary Docker project and local journal on exit, and leaves the test customer and credit in Stripe for inspection.
+
 ## Try Olonghon in one minute
 
 Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. A successful run prints three PASS lines.
@@ -159,7 +185,10 @@ The journal and provider commit independently. A crash after the journal claim a
 | --- | --- | --- |
 | POST | /v1/operations | Submit JSON with `id`, `action` and `input`. Returns a receipt, including for policy denials. |
 | GET | /v1/operations/{id} | Read the persisted receipt for the current actor. |
+| GET | /v1/operations/{id}/conflict | Read the first rejected change to the actor’s operation ID. Returns 404 when no conflict has been recorded. |
 | POST | /v1/operations/{id}/reconcile | Try provider readback for an unknown receipt. |
+
+A changed retry receives HTTP 409 with `code: operation_conflict`. The built-in journals keep the original receipt as observed at rejection, the first conflicting normalized request, and its UTC timestamp. Later conflicts preserve that first record. Use `get_conflict(id)` in the Python source SDK or `getConflict(id)` in the TypeScript source SDK. For the current execution status, read the original receipt. Older journals begin collecting evidence on upgrade. PostgreSQL schema v2 requires upgrading the API and worker together before restarting them.
 
 The embedded profile uses bbolt for single-process local durability. The self-test and client service keep the synthetic provider ledger in a separate database. This embedded profile runs offline once Go dependencies have been cached.
 

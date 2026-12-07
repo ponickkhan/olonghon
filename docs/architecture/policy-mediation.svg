@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 664" width="940" height="664" role="img" aria-labelledby="title description">
+  <title id="title">How Olonghon mediates a provider action</title>
+  <desc id="description">An agent or SDK submits an operation ID, action and input. The host supplies the actor. The runtime checks the contract and policy, then journals the decision. Denied actions stop. Only a fresh, allowed claim reaches the provider adapter. Readback compares provider evidence with the recorded intent. Matching evidence verifies the receipt, missing evidence leaves it unknown, and conflicting evidence requires review.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="m1 1 8 4-8 4z" fill="#356356"/></marker>
+    <marker id="stop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="m1 1 8 4-8 4z" fill="#935146"/></marker>
+    <style>
+      text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #183a32 }
+      .title { font-size: 21px; font-weight: 650; letter-spacing: -.4px }
+      .body { font-size: 16px; fill: #38564d }
+      .label { font-size: 15px; fill: #34594d; font-weight: 550 }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 17px; font-weight: 600 }
+      .node { fill: #ffffff; stroke: #91aca0; stroke-width: 1.5 }
+      .line { fill: none; stroke: #356356; stroke-width: 2; stroke-linejoin: round; marker-end: url(#arrow) }
+    </style>
+  </defs>
+
+  <rect width="940" height="664" rx="15" fill="#f7f7f1"/>
+  <rect x="18" y="112" width="620" height="430" rx="16" fill="#e9f0e9" stroke="#8ba898" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="613" y="139" text-anchor="end" class="label">Olonghon runtime · host-controlled</text>
+
+  <rect x="44" y="18" width="316" height="66" rx="9" fill="#153f35"/>
+  <text x="63" y="46" class="title" style="fill:white">Agent or SDK</text>
+  <text x="63" y="69" class="body" style="fill:#e1eee6">Operation ID, action and input</text>
+  <path class="line" d="M202 84v63"/>
+
+  <rect class="node" x="44" y="151" width="316" height="68" rx="9"/>
+  <text x="63" y="179" class="title">Contract and policy</text>
+  <text x="63" y="203" class="body">Normalize input and check host policy</text>
+  <path class="line" d="M202 219v23"/>
+
+  <rect class="node" x="44" y="247" width="316" height="68" rx="9"/>
+  <text x="63" y="275" class="title">Durable journal</text>
+  <text x="63" y="299" class="body">Record actor, ID, intent and decision</text>
+  <path d="M360 281h76" fill="none" stroke="#935146" stroke-width="2" marker-end="url(#stop)"/>
+  <rect x="441" y="251" width="169" height="61" rx="8" fill="#f7e7e1" stroke="#c59d91"/>
+  <text x="459" y="277" class="mono" style="fill:#793f34">denied</text>
+  <text x="459" y="298" class="body">Stop here</text>
+
+  <path class="line" d="M202 315v42"/>
+  <text x="216" y="342" class="label">New, allowed operation</text>
+  <rect class="node" x="44" y="361" width="316" height="66" rx="9"/>
+  <text x="63" y="389" class="title">Provider adapter</text>
+  <text x="63" y="413" class="body">Dispatch the claimed operation</text>
+  <path class="line" d="M360 395h314"/>
+  <text x="515" y="384" text-anchor="middle" class="label">Write with a stable key</text>
+
+  <rect x="680" y="361" width="238" height="66" rx="9" fill="#153f35"/>
+  <text x="699" y="389" class="title" style="fill:white">External provider</text>
+  <text x="699" y="413" class="body" style="fill:#e1eee6">Applies the effect</text>
+
+  <path class="line" d="M202 427v35"/>
+  <rect class="node" x="44" y="466" width="316" height="62" rx="9"/>
+  <text x="63" y="493" class="title">Outcome verification</text>
+  <text x="63" y="517" class="body">Match evidence to the journaled intent</text>
+  <path class="line" d="M360 482H754V432"/>
+  <text x="502" y="472" text-anchor="middle" class="label">Look up by key</text>
+  <path class="line" d="M856 427v86H365"/>
+  <text x="502" y="504" text-anchor="middle" class="label">Provider evidence</text>
+
+  <g fill="none" stroke="#356356" stroke-width="2" stroke-linejoin="round">
+    <path d="M202 528v32h578"/>
+    <path class="line" d="M202 560h-36v17"/>
+    <path class="line" d="M470 560v17"/>
+    <path class="line" d="M780 560v17"/>
+  </g>
+  <rect x="24" y="581" width="284" height="66" rx="9" fill="#dceee0" stroke="#95b39a"/>
+  <text x="43" y="609" class="mono">verified</text><text x="43" y="632" class="body">Provider record matches</text>
+  <rect x="328" y="581" width="284" height="66" rx="9" fill="#fbf0d1" stroke="#c7ae72"/>
+  <text x="347" y="609" class="mono" style="fill:#6e5018">unknown</text><text x="347" y="632" class="body">Effect is still unconfirmed</text>
+  <rect x="632" y="581" width="284" height="66" rx="9" fill="#f7e7e1" stroke="#c59d91"/>
+  <text x="651" y="609" class="mono" style="fill:#793f34">needs_review</text><text x="651" y="632" class="body">Evidence fails a contract check</text>
+</svg>

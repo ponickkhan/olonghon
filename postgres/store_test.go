@@ -71,4 +71,12 @@ func TestConcurrentPostgresDispatch(t *testing.T) {
 	if _, err := engines[1].Submit(ctx, sandbox.Actor, r); !errors.Is(err, action.ErrConflict) {
 		t.Fatalf("changed input: %v", err)
 	}
+	conflict, err := engines[0].GetConflict(ctx, sandbox.Actor, r.ID)
+	if err != nil || conflict.Original.Reference != receipt.Reference || conflict.RecordedAt.IsZero() ||
+		string(conflict.Rejected.Input) != string(r.Input) || conflict.Rejected.ID != r.ID {
+		t.Fatalf("unexpected conflict evidence: %+v, %v", conflict, err)
+	}
+	if _, err := engines[1].GetConflict(ctx, "other-actor", r.ID); !errors.Is(err, action.ErrMissing) {
+		t.Fatalf("cross-actor conflict read: %v", err)
+	}
 }

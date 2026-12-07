@@ -29,6 +29,10 @@ export class Olonghon {
     return this.request('GET', '/v1/operations/' + encodeURIComponent(id));
   }
 
+  getConflict(id) {
+    return this.request('GET', '/v1/operations/' + encodeURIComponent(id) + '/conflict');
+  }
+
   reconcile(id) {
     return this.request('POST', '/v1/operations/' + encodeURIComponent(id) + '/reconcile');
   }
