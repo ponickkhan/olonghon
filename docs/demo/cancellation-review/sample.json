@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "label": "Sample case · March dues",
+  "date": "2026-03-01",
+  "charge": 1800,
+  "source": "Sample invoice INV-018 · March membership dues",
+  "requested": 1800,
+  "limit": 2500,
+  "timeline": [
+    {
+      "date": "2026-02-20",
+      "label": "Cancellation confirmed",
+      "source": "Sample confirmation C-018 · membership ends February 28"
+    },
+    {
+      "date": "2026-02-28",
+      "label": "Last day of membership",
+      "source": "Sample agreement A-018 · dues end with membership"
+    }
+  ],
+  "evidence": {
+    "terms": {
+      "state": "yes",
+      "ref": "Sample agreement A-018 and confirmation C-018 end dues on February 28."
+    },
+    "period": {
+      "state": "yes",
+      "ref": "Sample invoice INV-018 covers March 1–31, after membership ended."
+    },
+    "settled": {
+      "state": "unknown",
+      "ref": ""
+    }
+  }
+}
