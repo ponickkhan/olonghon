@@ -10,6 +10,8 @@ Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](de
 
 ### Preview a cancellation ticket
 
+For separate operator and reviewer sign-ins, use the [signed-in local workspace](deploy/gateway/README.md#signed-in-local-review). The operator shares a read-only snapshot, and the reviewer signs in to open it. Each installation supplies its own case and credentials.
+
 Open your [running gateway](http://127.0.0.1:8788/) and choose **New preview**. Enter the dues draft, check the evidence, then choose **Share review → Copy review link** to hand a snapshot to a teammate. They can read the same decision in their browser. Anyone holding the link can read its contents. Use your team's private support ticket or chat. The preview uses the evidence and credit limit entered on the worksheet and performs no billing actions. [Gateway setup and handoff](deploy/gateway/README.md#review-a-cancellation-ticket)
 
 ## How policy mediation works

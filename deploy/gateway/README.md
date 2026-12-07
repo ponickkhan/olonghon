@@ -22,6 +22,18 @@ Choose **Share review → Copy review link** and paste the link into a private s
 
 The link contains a snapshot in the URL fragment, readable by anyone who has the link. It has no expiry or revocation. The gateway serves the blank worksheet and receives no case details. Changes stay in the current tab. Copy a new link to hand off changes and keep the original link to reopen the earlier snapshot. For large reviews use **Ticket note** or **Save review file**. The worksheet cannot authorize or issue a credit.
 
+## Signed-in local review
+
+To serve a case through the gateway with separate operator and reviewer accounts, place a version 1 worksheet JSON in `deploy/gateway/local-review/case.json` and run:
+
+```sh
+./deploy/gateway/start.sh --local-review
+```
+
+The first start generates two passwords in the owner-only `deploy/gateway/local-review.env` file. Open the gateway home page and sign in as `operator`. Choose **Share with reviewer** and open the copied link in a separate browser session as `reviewer`. The link identifies a snapshot stored in the gateway’s PostgreSQL volume. Signing out ends that browser session. Restarting the gateway ends active sessions and preserves shared snapshots. Rerun with the same flag to keep this mode enabled.
+
+This profile uses local HTTP on a loopback address, keeps case inputs and passwords outside the image and repository, and loads the case at startup. The signed-in workspace only reviews records. The standalone worksheet is available at `/tickets/preview`; its fragment links have different sharing semantics.
+
 ## Connect a client
 
 Run these commands in the same shell you use to launch the client. Loading the generated file creates shell variables. Export only the credential you want the client to receive.
