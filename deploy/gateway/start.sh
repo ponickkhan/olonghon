@@ -13,8 +13,8 @@ ENV
         ) || exit 1
         echo "Edit deploy/gateway/stripe-pilot.env, then run ./deploy/gateway/start.sh"
         exit 0 ;;
-    0:) ;;
-    *) echo "Usage: $0 [--init-stripe]" >&2; exit 2 ;;
+    1:--local-review|0:) ;;
+    *) echo "Usage: $0 [--init-stripe|--local-review]" >&2; exit 2 ;;
 esac
 if [ ! -f gateway.env ]; then
     tmp=$(mktemp ./gateway.env.XXXXXX)
@@ -26,7 +26,18 @@ if [ ! -f gateway.env ]; then
     # Publish only a complete file. Concurrent starts keep the first set of keys.
     ln "$tmp" gateway.env || test -f gateway.env
 fi
-if [ -f stripe-pilot.env ]; then
+if [ "${1-}" = "--local-review" ]; then
+    test -s local-review/case.json || { echo "Place a review JSON file in deploy/gateway/local-review/case.json first." >&2; exit 1; }
+    if [ ! -f local-review.env ]; then
+        tmp_review=$(mktemp ./gateway.env.XXXXXX)
+        for role in OPERATOR REVIEWER; do
+            printf 'OLONGHON_%s_PASSWORD=%s\n' "$role" "$(openssl rand -hex 20)" >> "$tmp_review"
+        done
+        ln "$tmp_review" local-review.env || test -f local-review.env
+        rm -f "$tmp_review"
+    fi
+    docker compose --env-file gateway.env --env-file local-review.env -f compose.yaml -f local-review.yaml up --build -d --wait
+elif [ -f stripe-pilot.env ]; then
     docker compose --env-file gateway.env --env-file stripe-pilot.env -f compose.yaml -f stripe-test.yaml up --build -d --wait
 else
     docker compose --env-file gateway.env -f compose.yaml up --build -d --wait

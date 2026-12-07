@@ -1,0 +1,13 @@
+services:
+  gateway:
+    environment:
+      OLONGHON_REVIEW_CASE_FILE: /review/case.json
+      OLONGHON_OPERATOR_PASSWORD: ${OLONGHON_OPERATOR_PASSWORD:?missing operator password}
+      OLONGHON_REVIEWER_PASSWORD: ${OLONGHON_REVIEWER_PASSWORD:?missing reviewer password}
+    volumes:
+      - type: bind
+        source: ./local-review/case.json
+        target: /review/case.json
+        read_only: true
+        bind:
+          create_host_path: false

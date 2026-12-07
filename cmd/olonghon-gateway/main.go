@@ -99,7 +99,18 @@ func run() error {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
-	mux.Handle("GET /{$}", http.RedirectHandler("/tickets/preview", http.StatusFound))
+	if caseFile := os.Getenv("OLONGHON_REVIEW_CASE_FILE"); caseFile != "" {
+		workspace, err := ticketpreview.NewWorkspace(store, caseFile, os.Getenv("OLONGHON_OPERATOR_PASSWORD"), os.Getenv("OLONGHON_REVIEWER_PASSWORD"))
+		if err != nil {
+			return err
+		}
+		if err := store.InitReviewSnapshots(ctx); err != nil {
+			return err
+		}
+		mux.Handle("/", workspace)
+	} else {
+		mux.Handle("GET /{$}", http.RedirectHandler("/tickets/preview", http.StatusFound))
+	}
 	mux.HandleFunc("GET /tickets/preview", ticketpreview.Serve)
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		probe, cancel := context.WithTimeout(r.Context(), 2*time.Second)

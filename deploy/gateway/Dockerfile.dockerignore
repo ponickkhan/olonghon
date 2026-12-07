@@ -21,3 +21,4 @@
 !internal/ticketpreview/
 !internal/ticketpreview/*.go
 !internal/ticketpreview/*.html
+!internal/ticketpreview/*.css

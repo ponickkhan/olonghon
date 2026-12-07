@@ -1,0 +1,12 @@
+{{define "brand"}}<strong class="wordmark"><i class="mark" aria-hidden="true"></i>Olonghon</strong>{{end}}
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · Olonghon</title><style>{{.Style}}</style>
+<header><nav class="shell">{{template "brand"}}<span class="workspace">Local workspace</span></nav></header>
+<main class="shell"><div class="auth"><div class="auth-cover" aria-hidden="true"><i class="mark"></i><strong>Billing<br>review</strong></div>
+<section class="auth-form"><h1>{{.Title}}</h1>
+{{if .ReviewerHome}}<p>Open the case link shared by your operator.</p><form method="post" action="/logout"><button>Sign out</button></form>
+{{else}}<p>Use your operator or reviewer account.</p>{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/login"><input type="hidden" name="next" value="{{.Next}}">
+<label for="username">Username</label><input id="username" name="username" required autocomplete="username">
+<label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password">
+<button class="primary">Sign in</button></form>{{end}}</section></div></main></html>

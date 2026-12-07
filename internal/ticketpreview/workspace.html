@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'self'; base-uri 'none'"
+  />
+  <meta name="referrer" content="same-origin" />
+  <title>Ticket preview · Olonghon</title>
+  <style>{{.Style}}</style>
+  <header><nav class="shell" aria-label="Workspace">
+    {{template "brand"}}<span class="workspace">Billing review</span>
+    <div class="identity">{{.Role}}<form method="post" action="/logout"><button>Sign out</button></form></div>
+  </nav></header>
+  <main class="shell">
+    <p class="overline">Membership dues</p>
+    <div class="intro"><h1 id="title">Cancellation review</h1>
+      <div class="actions"><button id="note">Ticket note</button>{{if .Operator}}{{if .Shared}}<button type="button" id="shareExisting" class="primary">Copy review link</button>{{else}}<form method="post" action="/share"><button id="share" class="primary">Share with reviewer</button></form>{{end}}{{end}}{{if .ShowLink}}<span id="shareLinkReady" hidden></span>{{end}}</div>
+    </div>
+    <div id="view" hidden>
+      <div class="hero">
+        <section class="charge" aria-labelledby="chargeHeading">
+          <h2 id="chargeHeading" class="overline">Dues draft</h2>
+          <div id="amount" class="money"></div><p id="chargeDetail"></p><div id="chargeSource"></div>
+        </section>
+        <section class="decision" id="decision" aria-labelledby="verdict">
+          <p class="overline statusline">Credit decision</p>
+          <h2 id="verdict"></h2><p id="reason"></p>
+        </section>
+      </div>
+      <div class="bodygrid">
+        <section aria-labelledby="activity"><div class="sectionbar"><h2 id="activity">Billing timeline</h2>
+          <button type="button" class="text-btn" id="sources" aria-controls="timeline">Expand sources</button></div>
+          <div class="ledger-head" aria-hidden="true"><span>Date</span><span>Activity</span></div><div id="timeline"></div>
+        </section>
+        <section aria-labelledby="evidenceHeading"><div class="sectionbar"><h2 id="evidenceHeading">Evidence to verify</h2><span class="count" id="openCount"></span></div>
+          <div id="checklist"></div>
+        </section>
+      </div>
+    </div>
+    <footer class="footer"><span>Read-only assessment</span><span>Local billing workspace</span></footer>
+  </main>
+  <dialog id="shareDialog" aria-labelledby="shareTitle">
+    <h2 id="shareTitle">Share this review</h2>
+    <p>
+      The link opens a read-only copy for the reviewer account.
+    </p>
+    <label for="shareURL">Review link</label>
+    <textarea id="shareURL" rows="2" readonly></textarea>
+    <p class="muted" id="shareHelp"></p>
+    <div class="actions">
+      <button id="copyLink" class="primary">Copy review link</button
+      ><button id="closeShare">Close</button>
+    </div>
+  </dialog>
+  <dialog id="handoff">
+    <h2>Ticket note</h2>
+    <p id="summary" class="summary"></p>
+    <div class="actions">
+      <button id="copy" class="primary">Copy note</button
+      ><button id="close">Close</button>
+    </div>
+  </dialog>
+  <script id="initial" type="application/json">{{.Record}}</script>
+  <script id="review-rules">{{template "rules"}}</script>
+  <script>
+    "use strict";
+    function add(parent, tag, txt, cls) {
+      const el = document.createElement(tag);
+      el.textContent = txt;
+      if (cls) el.className = cls;
+      parent.append(el);
+      return el;
+    }
+    function evidence(parent, src) {
+      const d = add(parent, "details", "", "evidence");
+      add(d, "summary", "View source");
+      add(d, "p", src);
+    }
+    function render(x) {
+      current = x;
+      const [state, verdict, reason] = assess(x);
+      $("view").hidden = false;
+      $("title").textContent = x.label;
+      $("decision").dataset.state = state;
+      $("verdict").textContent = verdict;
+      $("reason").textContent = reason;
+      $("amount").textContent = money(x.charge);
+      $("chargeDetail").textContent = day(x.date);
+      evidence($("chargeSource"), x.source);
+
+      const draftEvent = {date: x.date, label: "Dues draft recorded · " + money(x.charge), source: x.source};
+      const events = [draftEvent, ...x.timeline].sort((a,b) => b.date.localeCompare(a.date));
+      for (const event of events) {
+        const row = add($("timeline"), "article", "", event === draftEvent ? "event current" : "event");
+        const stamp = add(row, "time", day(event.date));
+        stamp.dateTime = event.date;
+        const body = add(row, "div", "");
+        add(body, "h3", event.label);
+        evidence(body, event.source);
+      }
+
+      const open = checks.filter(c => x.evidence[c.key].state === "unknown").length;
+      $("openCount").textContent = open + " open";
+      for (const c of checks) {
+        const e = x.evidence[c.key];
+        const row = add($("checklist"), "div", "", e.state === "unknown" ? "check" : "check checked");
+        add(row, "h3", c.title);
+        add(row, "p", e.state === "unknown" ? c.ask : e.state === "yes" ? c.yes : c.no);
+        if (e.ref) evidence(row, e.ref);
+      }
+      const facts = add($("checklist"), "dl", "", "facts");
+      for (const [label,value] of [["Requested credit",x.requested],["Team limit",x.limit]]) {
+        const row = add(facts, "div", "");
+        add(row, "dt", label);
+        add(row, "dd", value === null ? "Unconfirmed" : money(value));
+      }
+    }
+
+    const timelineSources = () => Array.from($("timeline").querySelectorAll("details"));
+    function updateSourceButton() {
+      const expanded = timelineSources().every(d => d.open);
+      $("sources").textContent = expanded ? "Collapse sources" : "Expand sources";
+    }
+    $("timeline").addEventListener("toggle", updateSourceButton, true);
+    $("sources").onclick = () => {
+      const sources = timelineSources();
+      const expand = sources.some(d => !d.open);
+      for (const source of sources) source.open = expand;
+      updateSourceButton();
+    };
+    function note(x) {
+      const lines = [
+        x.label,
+        "Dues draft: " + money(x.charge) + " on " + day(x.date),
+        "Billing record: " + x.source,
+        "Decision: " + assess(x)[1],
+        assess(x)[2],
+      ];
+      for (const t of x.timeline)
+        lines.push(day(t.date) + " · " + t.label + " (" + t.source + ")");
+      for (const c of checks) {
+        const e = x.evidence[c.key];
+        lines.push(
+          c.title +
+            " — " +
+            (e.state === "unknown"
+              ? "Open: " + c.ask
+              : e.state === "yes"
+                ? c.yes
+                : c.no) +
+            (e.ref ? " (" + e.ref + ")" : ""),
+        );
+      }
+      lines.push(
+        "Requested invoice credit: " +
+          (x.requested === null ? "unconfirmed" : money(x.requested)),
+        "Team limit: " + (x.limit === null ? "unconfirmed" : money(x.limit)),
+        "Read-only assessment. No credit issued by this preview.",
+      );
+      return lines.join("\n");
+    }
+    $("note").onclick = () => {
+      $("summary").textContent = note(current);
+      $("copy").textContent = "Copy note";
+      $("handoff").showModal();
+    };
+    $("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("summary").textContent);
+        $("copy").textContent = "Copied";
+      } catch {
+        const r = document.createRange();
+        r.selectNodeContents($("summary"));
+        const s = getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        $("copy").textContent = "Text selected · use Copy";
+      }
+    };
+    $("close").onclick = () => $("handoff").close();
+    function showShareDialog() {
+      $("shareURL").value = location.origin + location.pathname;
+      $("shareHelp").textContent = "Open this link in a separate browser and sign in as reviewer.";
+      $("shareDialog").showModal();
+    }
+    if ($("shareLinkReady")) showShareDialog();
+    if ($("shareExisting")) $("shareExisting").onclick = showShareDialog;
+    $("closeShare").onclick = () => $("shareDialog").close();
+    $("copyLink").onclick = async () => {
+      const field = $("shareURL");
+      try {
+        await navigator.clipboard.writeText(field.value);
+        $("copyLink").textContent = "Copied";
+      } catch {
+        field.focus();
+        field.select();
+        $("shareHelp").textContent =
+          "The link is selected. Use your device’s Copy command.";
+      }
+    };
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) location.reload();
+    });
+    const initial = JSON.parse($("initial").textContent);
+    if (initial) render(validate(initial));
+  </script>
+</html>
