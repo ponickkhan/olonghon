@@ -1,6 +1,6 @@
 # Verify a lost reply with Stripe Billing
 
-This optional gateway profile issues a USD invoice-balance credit to one dedicated Stripe sandbox customer. The host fixes the customer ID and caps each operation at 100 cents. The MCP clients receive gateway credentials. The gateway alone needs a Stripe test key with permission to create and list customer balance transactions.
+This optional gateway profile issues a USD invoice-balance credit to one dedicated Stripe sandbox customer. The host fixes the customer ID and sets a per-operation cap that defaults to 100 cents. To configure a persistent team gateway, follow the [billing pilot guide](billing-pilot.md). The MCP clients receive gateway credentials. The gateway alone needs a Stripe test key with permission to create and list customer balance transactions.
 
 ## Start the trial
 

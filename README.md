@@ -6,6 +6,8 @@ Olonghon mediates actions proposed by AI agents. The host registers an action co
 
 Use Olonghon from **Codex or Claude Code** with the [self-hosted MCP gateway](deploy/gateway/README.md). Both clients can work on the same operation and verify its receipt.
 
+**First billing team?** [Self-host the Stripe sandbox pilot and work a support ticket](deploy/gateway/billing-pilot.md). Set your own USD credit limit, issue a credit using your ticket ID, and have a teammate check the receipt.
+
 ## How policy mediation works
 
 ![An agent submits an intent. Olonghon checks host policy and journals the decision. A fresh allowed operation can reach the provider. Readback determines the receipt status.](docs/architecture/policy-mediation.svg)

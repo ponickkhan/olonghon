@@ -13,6 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/ponickkhan/olonghon/action"
+	"github.com/ponickkhan/olonghon/billing/stripetest"
 	"github.com/ponickkhan/olonghon/internal/gateway"
 	"github.com/ponickkhan/olonghon/sandbox"
 )
@@ -40,10 +41,11 @@ func TestSharedMCPReceipt(t *testing.T) {
 	}
 	defer e.Close()
 	writer, reader := strings.Repeat("w", 32), strings.Repeat("r", 32)
-	if _, err := gateway.New(e, writer, writer, ""); err == nil {
+	if _, err := gateway.New(e, writer, writer, nil); err == nil {
 		t.Fatal("accepted duplicate credentials")
 	}
-	handler, err := gateway.New(e, writer, reader, "")
+	policy := stripetest.Policy{Customer: "cus_Test", MaxCreditCents: 500}
+	handler, err := gateway.New(e, writer, reader, &policy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +89,7 @@ func TestSharedMCPReceipt(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if !slices.Equal(names(r), []string{"get_operation_conflict", "get_receipt", "list_unresolved"}) || len(names(w)) != 5 {
+	if !slices.Equal(names(r), []string{"get_operation_conflict", "get_receipt", "get_stripe_test_credit_policy", "list_unresolved"}) || len(names(w)) != 7 {
 		t.Fatal("unexpected capabilities")
 	}
 	id := map[string]any{"operation_id": "ticket-414"}
@@ -117,6 +119,13 @@ func TestSharedMCPReceipt(t *testing.T) {
 		}
 		return r.Status
 	}
+	for _, client := range []*mcp.ClientSession{r, w} {
+		var got stripetest.Policy
+		if err := json.Unmarshal(call(client, "get_stripe_test_credit_policy", map[string]any{}, false), &got); err != nil || got != policy {
+			t.Fatalf("unexpected published policy: %+v %v", got, err)
+		}
+	}
+	call(r, "submit_stripe_test_credit", map[string]any{"operation_id": "SUP-9", "amount_cents": 25}, true)
 	call(r, "submit_credit", credit, true)
 	p.LoseNextReply()
 	if status(call(w, "submit_credit", credit, false)) != action.Unknown {

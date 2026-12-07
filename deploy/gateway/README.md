@@ -2,6 +2,8 @@
 
 Run a private, single-workspace MCP gateway on a machine with Docker Compose 2.20.2+ and OpenSSL. The gateway runs the Go action engine and persists its journal and synthetic provider ledger in PostgreSQL. Its only host port is the loopback MCP endpoint at `http://127.0.0.1:8788/mcp`.
 
+For a billing team with its own support tickets and Stripe sandbox, start with the [billing pilot guide](billing-pilot.md).
+
 ## Start the gateway
 
 From the source checkout:
@@ -57,7 +59,7 @@ To exercise an external billing ledger, follow the [Stripe sandbox lost-reply tr
 
 Stop the services with `docker compose --env-file deploy/gateway/gateway.env -f deploy/gateway/compose.yaml down`. The named PostgreSQL volume retains the journal. Restart with the start script. To rotate a gateway token, replace it in the environment file, restart the service, and give the new credential to the intended clients. Changing the database password separately requires changing the PostgreSQL role password as well.
 
-The container runs as a non-root user with a read-only filesystem. The database has no published host port. The gateway connects as a separate non-superuser role. This profile provides on-demand reconciliation. The existing Temporal worker can run against the same journal for background recovery.
+The container runs as a non-root user with a read-only filesystem. The database has no published host port. The gateway connects as a separate non-superuser role. This profile provides on-demand reconciliation. The stock Temporal worker supports the synthetic provider. Use the Stripe-enabled gateway for Stripe reconciliation.
 
 For a shared production deployment, configure TLS at ingress, bind callers to tenant identities and tool permissions, isolate provider credentials and write paths, and operate backups, restore drills, rate limits, and monitoring. The pilot groups both clients under one workspace actor and does not attribute operations to individual people. The provider adapter and its readback must be validated against the real provider before enabling live effects.
 

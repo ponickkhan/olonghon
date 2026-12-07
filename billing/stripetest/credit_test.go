@@ -94,3 +94,26 @@ func TestTestModeOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamCreditLimit(t *testing.T) {
+	for _, limit := range []int64{25, 500} {
+		policy := Policy{Customer: "cus_Test", MaxCreditCents: limit}
+		a, err := NewWithPolicy("rk_test_fixture", policy, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			customer string
+			cents    int64
+			allow    bool
+		}{
+			{policy.Customer, limit, true}, {policy.Customer, limit + 1, false},
+			{policy.Customer, 0, false}, {"cus_Other", 1, false},
+		} {
+			raw, err := json.Marshal(Credit{Customer: tc.customer, Amount: tc.cents})
+			if err != nil || a.Allows(raw) != tc.allow {
+				t.Fatalf("limit %d, input %s: expected allow=%v", limit, raw, tc.allow)
+			}
+		}
+	}
+}

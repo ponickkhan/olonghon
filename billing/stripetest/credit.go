@@ -20,23 +20,39 @@ import (
 
 const Name = "stripe.test.invoice_credit.v1"
 
+const DefaultMaxCreditCents = 100
+
+// Policy binds a gateway to one sandbox customer and a per-operation USD limit.
+type Policy struct {
+	Customer       string `json:"customer"`
+	MaxCreditCents int64  `json:"max_credit_cents"`
+}
+
 type Credit struct {
 	Customer string `json:"customer"`
 	Amount   int64  `json:"amount_cents"`
 }
 type Adapter struct {
-	customer, secret, endpoint string
-	http                       *http.Client
-	lose                       atomic.Bool
+	policy           Policy
+	secret, endpoint string
+	http             *http.Client
+	lose             atomic.Bool
 }
 
 var customerID = regexp.MustCompile(`^cus_[a-zA-Z0-9]+$`)
 
 func New(secret, customer string, loseFirstReply bool) (*Adapter, error) {
-	if !(strings.HasPrefix(secret, "sk_test_") || strings.HasPrefix(secret, "rk_test_") || strings.HasPrefix(secret, "rkcs_test_")) || !customerID.MatchString(customer) {
+	return NewWithPolicy(secret, Policy{Customer: customer, MaxCreditCents: DefaultMaxCreditCents}, loseFirstReply)
+}
+
+func NewWithPolicy(secret string, policy Policy, loseFirstReply bool) (*Adapter, error) {
+	if policy.MaxCreditCents <= 0 {
+		return nil, errors.New("Stripe credit limit must be a positive number of USD cents")
+	}
+	if !(strings.HasPrefix(secret, "sk_test_") || strings.HasPrefix(secret, "rk_test_") || strings.HasPrefix(secret, "rkcs_test_")) || !customerID.MatchString(policy.Customer) {
 		return nil, errors.New("a Stripe test key and dedicated cus_ customer ID are required")
 	}
-	a := &Adapter{customer: customer, secret: secret, endpoint: "https://api.stripe.com", http: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	a := &Adapter{policy: policy, secret: secret, endpoint: "https://api.stripe.com", http: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	a.lose.Store(loseFirstReply)
 	return a, nil
 }
@@ -52,7 +68,7 @@ func (a *Adapter) Normalize(raw json.RawMessage) (json.RawMessage, error) {
 }
 func (a *Adapter) Allows(raw json.RawMessage) bool {
 	var c Credit
-	return json.Unmarshal(raw, &c) == nil && c.Customer == a.customer && c.Amount > 0 && c.Amount <= 100
+	return json.Unmarshal(raw, &c) == nil && c.Customer == a.policy.Customer && c.Amount > 0 && c.Amount <= a.policy.MaxCreditCents
 }
 func (a *Adapter) request(ctx context.Context, method, path string, form url.Values, key string) (*http.Response, error) {
 	var body io.Reader
@@ -82,7 +98,9 @@ func (a *Adapter) request(ctx context.Context, method, path string, form url.Val
 	return resp, nil
 }
 
-func (a *Adapter) path() string { return "/v1/customers/" + a.customer + "/balance_transactions" }
+func (a *Adapter) path() string {
+	return "/v1/customers/" + a.policy.Customer + "/balance_transactions"
+}
 
 func (a *Adapter) Execute(ctx context.Context, key string, input json.RawMessage) error {
 	var c Credit

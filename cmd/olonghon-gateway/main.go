@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"log"
@@ -9,16 +10,27 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
-	"encoding/json"
 	"github.com/ponickkhan/olonghon/action"
 	"github.com/ponickkhan/olonghon/billing/stripetest"
 	"github.com/ponickkhan/olonghon/internal/gateway"
 	"github.com/ponickkhan/olonghon/postgres"
 	"github.com/ponickkhan/olonghon/sandbox"
 )
+
+func creditLimit(value string, configured bool) (int64, error) {
+	if !configured {
+		return stripetest.DefaultMaxCreditCents, nil
+	}
+	cents, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || cents <= 0 {
+		return 0, errors.New("OLONGHON_STRIPE_MAX_CREDIT_CENTS must be a positive whole number of USD cents")
+	}
+	return cents, nil
+}
 
 func run() error {
 	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
@@ -52,8 +64,15 @@ func run() error {
 	policy := sandbox.Policy
 	customer := os.Getenv("OLONGHON_STRIPE_TEST_CUSTOMER")
 	secret := os.Getenv("OLONGHON_STRIPE_TEST_KEY")
-	if secret != "" || customer != "" || *loseStripe {
-		stripe, err := stripetest.New(secret, customer, *loseStripe)
+	var stripePolicy *stripetest.Policy
+	limit, configured := os.LookupEnv("OLONGHON_STRIPE_MAX_CREDIT_CENTS")
+	if secret != "" || customer != "" || configured || *loseStripe {
+		maxCents, err := creditLimit(limit, configured)
+		if err != nil {
+			return err
+		}
+		stripePolicy = &stripetest.Policy{Customer: customer, MaxCreditCents: maxCents}
+		stripe, err := stripetest.NewWithPolicy(secret, *stripePolicy, *loseStripe)
 		if err != nil {
 			return err
 		}
@@ -69,7 +88,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	handler, err := gateway.New(engine, os.Getenv("OLONGHON_GATEWAY_TOKEN"), os.Getenv("OLONGHON_READ_TOKEN"), customer)
+	handler, err := gateway.New(engine, os.Getenv("OLONGHON_GATEWAY_TOKEN"), os.Getenv("OLONGHON_READ_TOKEN"), stripePolicy)
 	if err != nil {
 		return err
 	}

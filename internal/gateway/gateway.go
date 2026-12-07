@@ -44,7 +44,7 @@ func toolResult(result any, err error) (*mcp.CallToolResult, any, error) {
 	return nil, result, nil
 }
 
-func server(e *action.Engine, write bool, stripeCustomer string) *mcp.Server {
+func server(e *action.Engine, write bool, stripePolicy *stripetest.Policy) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "olonghon", Version: "1"}, nil)
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	mcp.AddTool(s, &mcp.Tool{Name: "get_receipt", Description: "Read a stored receipt for a business operation ID.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in operation) (*mcp.CallToolResult, any, error) {
@@ -63,14 +63,19 @@ func server(e *action.Engine, write bool, stripeCustomer string) *mcp.Server {
 		}
 		return toolResult(page, err)
 	})
+	if stripePolicy != nil {
+		mcp.AddTool(s, &mcp.Tool{Name: "get_stripe_test_credit_policy", Description: "Read the host-configured Stripe sandbox customer and maximum USD cents per credit.", Annotations: read}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+			return toolResult(*stripePolicy, nil)
+		})
+	}
 	if write {
-		if stripeCustomer != "" {
+		if stripePolicy != nil {
 			type stripeCredit struct {
 				ID     string `json:"operation_id" jsonschema:"Reuse the same support ticket ID across retries."`
-				Amount int64  `json:"amount_cents" jsonschema:"USD cents to credit to the configured Stripe test customer (1 to 100)."`
+				Amount int64  `json:"amount_cents" jsonschema:"USD cents to credit to the configured Stripe test customer. See get_stripe_test_credit_policy for the current limit."`
 			}
 			mcp.AddTool(s, &mcp.Tool{Name: "submit_stripe_test_credit", Description: "Issue a USD invoice-balance credit to the configured Stripe test customer. Reuse the original operation ID. Reconcile an unknown result.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, in stripeCredit) (*mcp.CallToolResult, any, error) {
-				raw, err := json.Marshal(stripetest.Credit{Customer: stripeCustomer, Amount: in.Amount})
+				raw, err := json.Marshal(stripetest.Credit{Customer: stripePolicy.Customer, Amount: in.Amount})
 				if err != nil {
 					return nil, nil, err
 				}
@@ -93,13 +98,13 @@ func server(e *action.Engine, write bool, stripeCustomer string) *mcp.Server {
 
 // New binds each capability to a separate stateless MCP server. A read-only
 // credential cannot select a write tool even if the caller already knows its name.
-func New(e *action.Engine, writer, reader, stripeCustomer string) (http.Handler, error) {
+func New(e *action.Engine, writer, reader string, stripePolicy *stripetest.Policy) (http.Handler, error) {
 	if len(writer) < 32 || (reader != "" && (len(reader) < 32 || reader == writer)) {
 		return nil, errors.New("set distinct gateway tokens of at least 32 characters")
 	}
 	writeHash, readHash := sha256.Sum256([]byte(writer)), sha256.Sum256([]byte(reader))
 	transport := func(write bool) http.Handler {
-		s := server(e, write, stripeCustomer)
+		s := server(e, write, stripePolicy)
 		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 64 << 10})
 	}
 	writeHandler, readHandler := transport(true), transport(false)
