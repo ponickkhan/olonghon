@@ -65,24 +65,28 @@ func server(e *action.Engine, write bool, stripePolicy *stripetest.Policy, regis
 		return toolResult(page, err)
 	})
 	if registry != nil {
-		mcp.AddTool(s, &mcp.Tool{Name: "list_actions", Description: "List configured HTTP actions and their required string input fields.", Annotations: read}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+		mcp.AddTool(s, &mcp.Tool{Name: "list_actions", Description: "List configured HTTP actions and their required input fields and types.", Annotations: read}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 			return toolResult(map[string]any{"actions": registry.List()}, nil)
 		})
 		if write {
 			type submission struct {
-				ID    string            `json:"operation_id" jsonschema:"Stable business operation ID."`
-				Name  string            `json:"action" jsonschema:"Action name from list_actions."`
-				Input map[string]string `json:"input" jsonschema:"Required field names and string values for this action."`
+				ID    string         `json:"operation_id" jsonschema:"Stable business operation ID."`
+				Name  string         `json:"action" jsonschema:"Action name from list_actions."`
+				Input map[string]any `json:"input" jsonschema:"Fields and JSON types declared by this action."`
 			}
-			mcp.AddTool(s, &mcp.Tool{Name: "submit_action", Description: "Submit a configured service action under the host policy. Use list_actions to discover inputs.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, in submission) (*mcp.CallToolResult, any, error) {
+			mcp.AddTool(s, &mcp.Tool{Name: "submit_action", Description: "Submit a configured service action under the host policy. Use list_actions to discover inputs.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true}}, func(ctx context.Context, req *mcp.CallToolRequest, in submission) (*mcp.CallToolResult, any, error) {
 				if !registry.Has(in.Name) {
 					return toolResult(nil, action.ErrInvalid)
 				}
-				raw, err := json.Marshal(in.Input)
-				if err != nil {
-					return nil, nil, err
+				// Use the wire JSON so converting an integer through float64 cannot
+				// round a caller's input before policy evaluation or receipt binding.
+				var wire struct {
+					Input json.RawMessage `json:"input"`
 				}
-				return toolResult(e.Submit(ctx, sandbox.Actor, action.Request{ID: in.ID, Action: in.Name, Input: raw}))
+				if err := json.Unmarshal(req.Params.Arguments, &wire); err != nil {
+					return toolResult(nil, action.ErrInvalid)
+				}
+				return toolResult(e.Submit(ctx, sandbox.Actor, action.Request{ID: in.ID, Action: in.Name, Input: wire.Input}))
 			})
 		}
 	}

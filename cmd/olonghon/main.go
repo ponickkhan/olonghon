@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/ponickkhan/olonghon/action"
@@ -107,21 +108,33 @@ func selfTest() error {
 	return nil
 }
 
+// lostReply discards the first successful write acknowledgement across the
+// configured actions. Policy checks, dispatch and readback still run normally.
+type lostReply struct {
+	action.Contract
+	first *sync.Once
+}
+
+func (c lostReply) Execute(ctx context.Context, key string, input json.RawMessage) error {
+	err := c.Contract.Execute(ctx, key, input)
+	if err == nil {
+		c.first.Do(func() { err = errors.New("simulated lost write acknowledgement") })
+	}
+	return err
+}
+
 func serve(args []string) error {
 	options := flag.NewFlagSet("serve", flag.ContinueOnError)
 	dir := options.String("state", ".olonghon", "local journal and synthetic provider directory")
 	port := options.Int("port", 8787, "loopback port; 0 picks an available port")
 	actionsFile := options.String("actions", "", "host HTTP action configuration file")
-	lose := options.Bool("lose-first-reply", false, "simulate one lost reply after provider commit")
+	lose := options.Bool("lose-first-reply", false, "simulate loss of the first successful write acknowledgement")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
 	var engine *action.Engine
 	label := "synthetic provider"
 	if *actionsFile != "" {
-		if *lose {
-			return errors.New("--lose-first-reply applies only to the synthetic provider")
-		}
 		registry, err := httpaction.Load(*actionsFile)
 		if err != nil {
 			return err
@@ -130,6 +143,12 @@ func serve(args []string) error {
 		policy, err := registry.Register(contracts, sandbox.Actor, nil)
 		if err != nil {
 			return err
+		}
+		if *lose {
+			var first sync.Once
+			for name, contract := range contracts {
+				contracts[name] = lostReply{contract, &first}
+			}
 		}
 		if err = os.MkdirAll(*dir, 0700); err != nil {
 			return err

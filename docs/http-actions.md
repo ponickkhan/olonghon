@@ -89,9 +89,58 @@ node --input-type=module -e "import { Olonghon } from './clients/typescript/inde
 
 The task service writes to its own SQLite database. The receipt identifies the stored task. A fresh request for a different queue is denied before dispatch. Reusing `intake-42` with different input returns a conflict. For an automated cross-language check including a restart, run `python3 tests/http_actions.py` with Go, Python and Node installed.
 
-## Adapt an existing service
+## Map an existing API
 
-1. Give the action a versioned name and list its required input fields. This connector accepts flat objects of nonempty strings. It rejects missing and extra fields. The `allow` map requires an exact match to one listed value for **each** policy field. At least one explicit rule is required. [Example configuration](../examples/task-service/actions.json)
+The source runtime can call an existing JSON endpoint and verify the result through a separate GET on the same origin. Start with the [inventory actions.json](../examples/mapped-api/actions.json). This example uses the following mappings.
+
+| Action input or evidence | Write to the inventory API | Read from the inventory API |
+| --- | --- | --- |
+| Number of units | `item.count` | `matches.0.reserved_units` |
+| Priority flag | `expedite` | `matches.0.expedited` |
+| Operation key | `X-Request-ID` header and `metadata.external_id` | `matches.0.external_id` |
+| Provider receipt number | Assigned by the service | `matches.0.hold_number` |
+
+1. Set `endpoint` to your write URL. List the required caller fields in `fields` and their permitted values in `allow` for the fields you want to restrict. Input values default to nonempty strings. Declare booleans and integers under `types`. Integers must be JSON integer literals between −9007199254740991 and 9007199254740991. Policy choices are written as strings, including `"true"` and `"2"`.
+2. In `request.fields`, map every input to its destination in the service’s JSON object. Choose POST (default), PUT or PATCH. Set `key_header`, `key_field`, or both to deliver Olonghon’s stable provider key. With neither set, Olonghon uses the `Idempotency-Key` header.
+3. In `readback.path`, place `{key}` in a path segment or query value, such as `/v2/holds/search?external_id={key}`. Choose a lookup that uniquely identifies the write. Set `key`, `reference`, and every entry in `fields` to paths in the returned record. Use dots for nested objects and zero-based indexes for returned arrays. The reference may be a string or a signed 64-bit integer. If a record can exist before the write takes effect, use `when` to require an applied status from the service.
+4. Keep the existing operation ID on retry. A lost write reply leaves the receipt `unknown`. Reconcile reads the service record using GET. A 404, missing evidence, or a pending status keeps the receipt open. A complete applied record with a different key or different input produces `needs_review`. A matching record produces `verified`.
+
+The service must already store or expose a key known before dispatch and provide independent readback of the applied values. If the only lookup uses an ID returned exclusively in the lost reply, this configuration cannot establish the outcome. Scope direct write credentials to the gateway where mediation is required.
+
+Run the lost-reply check from this checkout with Go and Python 3 installed. It starts a local inventory API and a proxy, drops the successful write’s reply, restarts Olonghon, reconciles and checks the provider’s database for exactly one write attempt and one reservation.
+
+```sh
+python3 tests/mapped_http_actions.py
+```
+
+To use your own mapping, launch the runtime from this source version. The published `0.2.0-alpha.9` runtime supports the default contract below. Older runtimes reject the new mapping fields at startup.
+
+```sh
+go run ./cmd/olonghon serve --actions ./actions.json --state .olonghon
+```
+
+To exercise recovery against your own **staging API**, start the same command with `--lose-first-reply`. Use a test record and a fresh operation ID. The switch discards the first successful write acknowledgement in that runtime process. The service receives a real write.
+
+```python
+from olonghon_sdk import Olonghon
+
+client = Olonghon()
+data = {"site": "east", "sku": "BIN-3", "units": 2, "priority": False}
+first = client.submit("staging-hold-42", "stock.reserve.v2", data)
+assert first["status"] == "unknown"
+verified = client.reconcile("staging-hold-42")
+assert verified["status"] == "verified"  # Reconcile again if readback is still pending.
+assert client.submit("staging-hold-42", "stock.reserve.v2", data) == verified
+print(verified["reference"])
+```
+
+Check the printed reference in the provider’s own records. Retain the state directory and operation ID when repeating the check for that write.
+
+The same mapping works through the REST SDKs and the MCP gateway built from this checkout. The two mapping blocks are optional and independent. Omit either to use the default contract for that side.
+
+## Default HTTP contract
+
+1. Give the action a versioned name and list its required input fields. The default input is a flat object of nonempty strings. It rejects missing and extra fields. The `allow` map requires an exact match to one listed value for **each** policy field. At least one explicit rule is required. [Example configuration](../examples/task-service/actions.json)
 2. Implement **POST** at the configured endpoint. The JSON body is the validated action input. Use the `Idempotency-Key` header to identify and deduplicate the write. Return a 2xx status when accepted. Olonghon also needs a matching readback before it reports success.
 3. Implement **GET** at `<endpoint>/<key>`. Read the effect from the service’s records. Return HTTP 200 with the operation key, a stable service reference, and the input fields as actually applied. Return 404 while the outcome is unknown.
 
@@ -111,4 +160,4 @@ Set the endpoint to a URL reachable from the gateway container. For the standard
 ./deploy/gateway/start.sh --actions path/to/actions.json
 ```
 
-Connect a [gateway client](../deploy/gateway/README.md#connect-a-client). Both gateway roles can use `list_actions` to see names, descriptions and required fields. A writer can call `submit_action` with `operation_id`, `action`, and `input`. A reader can inspect the resulting `get_receipt`. The gateway shares receipts among callers in one workspace. The local REST and Compose MCP launch modes use separate journals.
+Connect a [gateway client](../deploy/gateway/README.md#connect-a-client). Both gateway roles can use `list_actions` to see names, descriptions, required fields and their configured types. A writer can call `submit_action` with `operation_id`, `action`, and `input`. A reader can inspect the resulting `get_receipt`. The gateway shares receipts among callers in one workspace. The local REST and Compose MCP launch modes use separate journals.
