@@ -83,7 +83,7 @@ Each run creates a new sandbox customer and checks both the allowed credit and t
 
 ## Try Olonghon in one minute
 
-Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. A successful run prints three PASS lines.
+Install either SDK and run its bundled CLI. The self-test uses temporary files on your machine and runs offline after installation. It simulates a lost reply, reopens the journal, and checks that exactly one synthetic credit was applied. It also checks mapped readback with zero, one and two candidate records.
 
 [![Python SDK session showing a lost reply, a verified credit and a replay that returns the same receipt.](docs/demo/verified-replay.png)](docs/demo/README.md)
 

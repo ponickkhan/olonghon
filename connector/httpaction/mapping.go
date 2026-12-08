@@ -27,7 +27,8 @@ type readMapping struct {
 	Reference string            `json:"reference"`
 	Fields    map[string]string `json:"fields"`
 	// A provider may expose a pending record before applying the effect.
-	When map[string]string `json:"when,omitempty"`
+	When       map[string]string `json:"when,omitempty"`
+	ExactlyOne exactlyOneRule    `json:"exactly_one,omitzero"`
 }
 
 var objectPath = regexp.MustCompile(`^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$`)
@@ -116,6 +117,9 @@ func (c *connector) configureMappings(base *url.URL) error {
 		if !objectPath.MatchString(r.Key) || !objectPath.MatchString(r.Reference) {
 			return errors.New("readback key and reference need valid JSON paths")
 		}
+		if err := r.validateMatchPaths(); err != nil {
+			return err
+		}
 		if err := validatePaths(c.Fields, r.Fields); err != nil {
 			return fmt.Errorf("readback: %w", err)
 		}
@@ -182,6 +186,12 @@ func (m *readMapping) observation(raw []byte) (*action.Observation, error) {
 	var record any
 	if err := decode(raw, &record); err != nil {
 		return nil, err
+	}
+	if m.ExactlyOne.Items != "" {
+		single, err := m.ExactlyOne.check(record)
+		if err != nil || !single {
+			return nil, err
+		}
 	}
 	for path, want := range m.When {
 		value, _ := lookup(record, path)

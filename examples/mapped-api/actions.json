@@ -19,6 +19,7 @@
     },
     "readback": {
       "path": "/v2/holds/search?external_id={key}",
+      "exactly_one": {"items": "matches"},
       "when": {"matches.0.status": "reserved"},
       "key": "matches.0.external_id",
       "reference": "matches.0.hold_number",
