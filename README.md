@@ -10,7 +10,7 @@ Install either SDK and start the bundled runtime with `olonghon-sdk serve --acti
 
 Give Olonghon a versioned action name, its required fields, an allow rule, and an HTTP endpoint in a host-owned [configuration file](examples/task-service/actions.json). Your service can run in any language. It accepts the action with an idempotency key and exposes a lookup by that key so Olonghon can verify what happened.
 
-If your API already accepts a client key and can look up the resulting record, the source runtime can map its existing JSON formats in `actions.json`. The inventory example includes a repeatable test that drops a successful write’s reply and counts the records after recovery. [Map an existing API](docs/http-actions.md#map-an-existing-api)
+If your API already accepts a client key and can look up the resulting record, the runtime bundled with either SDK can map its existing JSON formats in `actions.json`. The inventory example includes a repeatable test that drops a successful write’s reply and counts the records after recovery. [Map an existing API](docs/http-actions.md#map-an-existing-api)
 
 For example, a task service can allow a support agent to create tasks in the `support` queue. A Python client can submit the task, a TypeScript client can retrieve its receipt, and an MCP client can discover configured actions with `list_actions`. [Connect a service and run the task example](docs/http-actions.md)
 

@@ -91,7 +91,7 @@ The task service writes to its own SQLite database. The receipt identifies the s
 
 ## Map an existing API
 
-The source runtime can call an existing JSON endpoint and verify the result through a separate GET on the same origin. Start with the [inventory actions.json](../examples/mapped-api/actions.json). This example uses the following mappings.
+The runtime bundled with either SDK can call an existing JSON endpoint and verify the result through a separate GET on the same origin. Start with the [inventory actions.json](../examples/mapped-api/actions.json). This example uses the following mappings.
 
 | Action input or evidence | Write to the inventory API | Read from the inventory API |
 | --- | --- | --- |
@@ -113,13 +113,17 @@ Run the lost-reply check from this checkout with Go and Python 3 installed. It s
 python3 tests/mapped_http_actions.py
 ```
 
-To use your own mapping, launch the runtime from this source version. The published `0.2.0-alpha.9` runtime supports the default contract below. Older runtimes reject the new mapping fields at startup.
+To exercise recovery against your own **staging API**, install either SDK as shown above. Save your mapping in the project as `actions.json` and start the bundled runtime with the matching command.
 
 ```sh
-go run ./cmd/olonghon serve --actions ./actions.json --state .olonghon
+# pip
+olonghon-sdk serve --actions ./actions.json --state .olonghon --lose-first-reply
+
+# npm
+npx olonghon-sdk serve --actions ./actions.json --state .olonghon --lose-first-reply
 ```
 
-To exercise recovery against your own **staging API**, start the same command with `--lose-first-reply`. Use a test record and a fresh operation ID. The switch discards the first successful write acknowledgement in that runtime process. The service receives a real write.
+Use a test record and a fresh operation ID. The switch discards the first successful write acknowledgement in that runtime process. The service receives a real write.
 
 ```python
 from olonghon_sdk import Olonghon
