@@ -18,7 +18,9 @@ var (
 	ErrInvalid  = errors.New("invalid request")
 	ErrConflict = errors.New("operation ID already binds different input or action")
 	ErrMissing  = errors.New("operation not found")
-	ids         = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	// ErrMultipleMatches means provider readback found more than one candidate for this operation.
+	ErrMultipleMatches = errors.New("provider readback found multiple matches")
+	ids                = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
 
 type Request struct {
@@ -168,6 +170,9 @@ func (e *Engine) Reconcile(ctx context.Context, actor, id string) (Receipt, erro
 	}
 	key, _ := keyFor(actor, id)
 	obs, err := c.Observe(ctx, key)
+	if errors.Is(err, ErrMultipleMatches) {
+		return e.store.Finish(ctx, key, NeedsReview, "")
+	}
 	if err != nil || obs == nil {
 		return e.GetContext(ctx, actor, id)
 	}

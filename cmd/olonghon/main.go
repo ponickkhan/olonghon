@@ -105,6 +105,10 @@ func selfTest() error {
 		return fmt.Errorf("expected 1 provider effect, got %d", n)
 	}
 	fmt.Println("PASS  Changed input rejected; over-limit action denied; exactly one synthetic credit recorded.")
+	if err := httpaction.SelfTestReadback(filepath.Join(dir, "readback.db")); err != nil {
+		return err
+	}
+	fmt.Println("PASS  Readback kept zero matches unknown, accepted one matching record, and flagged two for review.")
 	return nil
 }
 

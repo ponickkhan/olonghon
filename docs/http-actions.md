@@ -105,6 +105,16 @@ The runtime bundled with either SDK can call an existing JSON endpoint and verif
 3. In `readback.path`, place `{key}` in a path segment or query value, such as `/v2/holds/search?external_id={key}`. Choose a lookup that uniquely identifies the write. Set `key`, `reference`, and every entry in `fields` to paths in the returned record. Use dots for nested objects and zero-based indexes for returned arrays. The reference may be a string or a signed 64-bit integer. If a record can exist before the write takes effect, use `when` to require an applied status from the service.
 4. Keep the existing operation ID on retry. A lost write reply leaves the receipt `unknown`. Reconcile reads the service record using GET. A 404, missing evidence, or a pending status keeps the receipt open. A complete applied record with a different key or different input produces `needs_review`. A matching record produces `verified`.
 
+For a lookup that returns a list, add `exactly_one` inside `readback`. Set `items` to the array path (or `"$"` for a top-level array). Map the key, reference and input fields from element zero of that array. If your API paginates, set `total` to the path of its exact integer count across all matching records. With no total, the query must return all matches or at least the first two from the start of a complete search.
+
+For example, an OpenSearch mapping can use:
+
+```json
+"exactly_one": {"items": "hits.hits", "total": "hits.total.value"}
+```
+
+Request an exact count with `track_total_hits=true` and use `when` to require `"hits.total.relation": "eq"` before verifying. Zero results, a missing or malformed required count, or incomplete single-record evidence leave the receipt `unknown`. One result must still match the original key and input. Two or more returned items or a total greater than one produce a durable `needs_review` receipt with no provider reference. Replays never resend. Omitting `exactly_one` preserves the original mapping behavior. The rule evaluates evidence available at reconciliation time. Previously verified receipts are replayed from the journal.
+
 The service must already store or expose a key known before dispatch and provide independent readback of the applied values. If the only lookup uses an ID returned exclusively in the lost reply, this configuration cannot establish the outcome. Scope direct write credentials to the gateway where mediation is required.
 
 Run the lost-reply check from this checkout with Go and Python 3 installed. It starts a local inventory API and a proxy, drops the successful write’s reply, restarts Olonghon, reconciles and checks the provider’s database for exactly one write attempt and one reservation.
