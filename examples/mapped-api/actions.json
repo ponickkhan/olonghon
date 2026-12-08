@@ -1,0 +1,33 @@
+{
+  "actions": [{
+    "name": "stock.reserve.v2",
+    "description": "Reserve stock in a warehouse.",
+    "endpoint": "http://127.0.0.1:8092/v2/holds",
+    "fields": ["site", "sku", "units", "priority"],
+    "types": {"units": "integer", "priority": "boolean"},
+    "allow": {"site": ["east"]},
+    "request": {
+      "method": "POST",
+      "key_header": "X-Request-ID",
+      "key_field": "metadata.external_id",
+      "fields": {
+        "site": "destination.code",
+        "sku": "item.code",
+        "units": "item.count",
+        "priority": "expedite"
+      }
+    },
+    "readback": {
+      "path": "/v2/holds/search?external_id={key}",
+      "when": {"matches.0.status": "reserved"},
+      "key": "matches.0.external_id",
+      "reference": "matches.0.hold_number",
+      "fields": {
+        "site": "matches.0.location",
+        "sku": "matches.0.product",
+        "units": "matches.0.reserved_units",
+        "priority": "matches.0.expedited"
+      }
+    }
+  }]
+}

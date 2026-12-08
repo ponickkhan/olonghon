@@ -24,6 +24,7 @@ stack-test: stack-up
 	node tests/ticket-preview.cjs
 	python3 tests/clients.py
 	python3 tests/http_actions.py
+	python3 tests/mapped_http_actions.py
 	python3 tests/stack.py
 
 stack-down:

@@ -39,15 +39,34 @@ func TestSharedMCPReceipt(t *testing.T) {
 	defer p.Close()
 	// Register a second, host-defined service alongside the existing credit action.
 	service := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
-		if req.Method == http.MethodPost {
+		if req.Method == http.MethodPut {
+			var body struct {
+				Payload struct {
+					Queue  string
+					Count  int
+					Urgent bool
+				}
+			}
+			if json.NewDecoder(req.Body).Decode(&body) != nil || body.Payload.Queue != "support" || body.Payload.Count != 3 || !body.Payload.Urgent || req.Header.Get("X-Request-ID") == "" {
+				t.Error("unexpected mapped write")
+				out.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			out.WriteHeader(204)
 			return
 		}
-		json.NewEncoder(out).Encode(action.Observation{Key: strings.TrimPrefix(req.URL.Path, "/tasks/"), Reference: "task-5", Input: json.RawMessage(`{"queue":"support"}`)})
+		if req.Method != http.MethodGet || req.URL.Path != "/lookup" {
+			http.NotFound(out, req)
+			return
+		}
+		json.NewEncoder(out).Encode(map[string]any{"key": req.URL.Query().Get("key"), "number": 5, "queue": "support", "total": 3, "urgent": true})
 	}))
 	defer service.Close()
 	config := filepath.Join(dir, "actions.json")
-	if err := os.WriteFile(config, []byte(`{"actions":[{"name":"tasks.create.v1","description":"Create a task","fields":["queue"],"allow":{"queue":["support"]},"endpoint":"`+service.URL+`/tasks"}]}`), 0600); err != nil {
+	if err := os.WriteFile(config, []byte(`{"actions":[{"name":"tasks.create.v1","description":"Create a task","fields":["queue","count","urgent"], "types":{"count":"integer","urgent":"boolean"},
+        "allow":{"queue":["support"]},"endpoint":"`+service.URL+`/tasks",
+        "request":{"method":"PUT","key_header":"X-Request-ID","fields":{"queue":"payload.queue","count":"payload.count","urgent":"payload.urgent"}},
+        "readback":{"path":"/lookup?key={key}","key":"key","reference":"number","fields":{"queue":"queue","count":"total","urgent":"urgent"}}}]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	registry, err := httpaction.Load(config)
@@ -143,12 +162,13 @@ func TestSharedMCPReceipt(t *testing.T) {
 		}
 		return r.Status
 	}
-	task := map[string]any{"operation_id": "task-5", "action": "tasks.create.v1", "input": map[string]string{"queue": "support"}}
+	task := map[string]any{"operation_id": "task-5", "action": "tasks.create.v1", "input": map[string]any{"queue": "support", "count": 3, "urgent": true}}
 	catalog := string(call(r, "list_actions", map[string]any{}, false))
-	if !strings.Contains(catalog, "tasks.create.v1") || strings.Contains(catalog, service.URL) {
+	if !strings.Contains(catalog, "tasks.create.v1") || !strings.Contains(catalog, `"count":"integer"`) || !strings.Contains(catalog, `"urgent":"boolean"`) || strings.Contains(catalog, service.URL) {
 		t.Fatal("bad public action descriptor")
 	}
 	call(r, "submit_action", task, true)
+	call(w, "submit_action", map[string]any{"operation_id": "bad-count", "action": "tasks.create.v1", "input": map[string]any{"queue": "support", "count": "3", "urgent": true}}, true)
 	if status(call(w, "submit_action", task, false)) != action.Verified || status(call(r, "get_receipt", map[string]any{"operation_id": "task-5"}, false)) != action.Verified {
 		t.Fatal("custom action handoff failed")
 	}

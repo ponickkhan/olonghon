@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,21 +24,25 @@ import (
 
 // Descriptor is the caller-visible part of a configured action.
 type Descriptor struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Fields      []string `json:"fields"`
+	Name        string            `json:"name"`
+	Description string            `json:"description"`
+	Fields      []string          `json:"fields"`
+	Types       map[string]string `json:"types,omitempty"`
 }
 
 type definition struct {
 	Descriptor
 	Endpoint  string              `json:"endpoint"`
+	Request   *writeMapping       `json:"request,omitempty"`
+	Readback  *readMapping        `json:"readback,omitempty"`
 	BearerEnv string              `json:"bearer_env,omitempty"`
 	Allow     map[string][]string `json:"allow"`
 }
 
 type connector struct {
 	definition
-	token string
+	token  string
+	lookup string
 }
 
 type Registry struct {
@@ -49,6 +54,7 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func decode(raw []byte, target any) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(target); err != nil {
 		return err
@@ -96,7 +102,7 @@ func newConnector(d definition) (*connector, error) {
 		return nil, errors.New("use HTTPS or loopback HTTP")
 	}
 	if strings.TrimSpace(d.Description) == "" || len(d.Fields) == 0 || len(d.Allow) == 0 {
-		return nil, errors.New("description, required string fields and an explicit allow rule are required")
+		return nil, errors.New("description, required fields and an explicit allow rule are required")
 	}
 	seen := make(map[string]bool)
 	for _, f := range d.Fields {
@@ -105,12 +111,20 @@ func newConnector(d definition) (*connector, error) {
 		}
 		seen[f] = true
 	}
+	for f, typ := range d.Types {
+		if !seen[f] || (typ != "string" && typ != "integer" && typ != "boolean") {
+			return nil, fmt.Errorf("invalid type for field %s", f)
+		}
+	}
 	for f, values := range d.Allow {
 		if !seen[f] || len(values) == 0 || slices.Contains(values, "") {
 			return nil, errors.New("each allow rule needs a declared field and permitted values")
 		}
 	}
 	c := &connector{definition: d}
+	if err := c.configureMappings(u); err != nil {
+		return nil, err
+	}
 	if d.BearerEnv != "" {
 		if !envName.MatchString(d.BearerEnv) {
 			return nil, errors.New("invalid bearer_env name")
@@ -142,12 +156,13 @@ func (r *Registry) Register(contracts map[string]action.Contract, actor string, 
 		if caller != actor {
 			return false
 		}
-		var input map[string]string
-		if json.Unmarshal(raw, &input) != nil {
+		var input map[string]any
+		if decode(raw, &input) != nil {
 			return false
 		}
 		for field, allowed := range c.Allow {
-			if !slices.Contains(allowed, input[field]) {
+			value, ok := input[field]
+			if !ok || value == nil || !slices.Contains(allowed, fmt.Sprint(value)) {
 				return false
 			}
 		}
@@ -167,16 +182,32 @@ func (r *Registry) List() []Descriptor {
 }
 
 func (c *connector) Normalize(raw json.RawMessage) (json.RawMessage, error) {
-	var input map[string]string
-	if err := json.Unmarshal(raw, &input); err != nil {
+	var input map[string]any
+	if err := decode(raw, &input); err != nil {
 		return nil, err
 	}
 	if len(input) != len(c.Fields) {
 		return nil, errors.New("unexpected fields")
 	}
 	for _, f := range c.Fields {
-		if strings.TrimSpace(input[f]) == "" {
-			return nil, fmt.Errorf("missing or empty field %s", f)
+		switch c.Types[f] {
+		case "integer":
+			n, ok := input[f].(json.Number)
+			i, err := strconv.ParseInt(string(n), 10, 64)
+			// Bound integers to the exact range shared with JavaScript and MCP clients.
+			if !ok || err != nil || i < -9007199254740991 || i > 9007199254740991 {
+				return nil, fmt.Errorf("expected a safe integer for %s", f)
+			}
+			input[f] = i
+		case "boolean":
+			if _, ok := input[f].(bool); !ok {
+				return nil, fmt.Errorf("expected a boolean for %s", f)
+			}
+		default:
+			v, ok := input[f].(string)
+			if !ok || strings.TrimSpace(v) == "" {
+				return nil, fmt.Errorf("missing or empty string field %s", f)
+			}
 		}
 	}
 	return json.Marshal(input)
@@ -192,16 +223,31 @@ func (c *connector) request(ctx context.Context, method, endpoint, key string, b
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
-	if method == http.MethodPost {
+	if method != http.MethodGet {
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Idempotency-Key", key)
+		header := "Idempotency-Key"
+		if c.Request != nil {
+			header = c.Request.KeyHeader
+		}
+		if header != "" {
+			req.Header.Set(header, key)
+		}
 		req.GetBody = nil // The engine owns dispatch. Do not replay a write on a stale connection.
 	}
 	return client.Do(req)
 }
 
 func (c *connector) Execute(ctx context.Context, key string, input json.RawMessage) error {
-	resp, err := c.request(ctx, http.MethodPost, c.Endpoint, key, bytes.NewReader(input))
+	method := http.MethodPost
+	if c.Request != nil {
+		method = c.Request.Method
+		body, err := c.Request.body(key, input)
+		if err != nil {
+			return err
+		}
+		input = body
+	}
+	resp, err := c.request(ctx, method, c.Endpoint, key, bytes.NewReader(input))
 	if err != nil {
 		return err
 	}
@@ -213,7 +259,11 @@ func (c *connector) Execute(ctx context.Context, key string, input json.RawMessa
 }
 
 func (c *connector) Observe(ctx context.Context, key string) (*action.Observation, error) {
-	resp, err := c.request(ctx, http.MethodGet, strings.TrimRight(c.Endpoint, "/")+"/"+url.PathEscape(key), key, nil)
+	endpoint := strings.TrimRight(c.Endpoint, "/") + "/" + url.PathEscape(key)
+	if c.Readback != nil {
+		endpoint = strings.Replace(c.lookup, "{key}", url.PathEscape(key), 1)
+	}
+	resp, err := c.request(ctx, http.MethodGet, endpoint, key, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -231,6 +281,9 @@ func (c *connector) Observe(ctx context.Context, key string) (*action.Observatio
 	}
 	if len(raw) > max {
 		return nil, errors.New("readback exceeds limit")
+	}
+	if c.Readback != nil {
+		return c.Readback.observation(raw)
 	}
 	var obs action.Observation
 	if err := decode(raw, &obs); err != nil {
