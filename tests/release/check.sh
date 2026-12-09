@@ -98,7 +98,8 @@ opensearch)
         -e discovery.type=single-node -e network.host=127.0.0.1 -e node.store.allow_mmap=false \
         -e DISABLE_INSTALL_DEMO_CONFIG=true -e DISABLE_SECURITY_PLUGIN=true \
         -e 'OPENSEARCH_JAVA_OPTS=-Xms384m -Xmx384m' \
-        opensearchproject/opensearch:2.12.0@sha256:645d3d9390ade7ebef988d3c9bc61a6616f1863ff41efe97e2347d6bf7972504
+        opensearchproject/opensearch:2.12.0@sha256:645d3d9390ade7ebef988d3c9bc61a6616f1863ff41efe97e2347d6bf7972504)
+    trap 'docker rm -fv "$search" >/dev/null' EXIT
     if ! docker exec "$search" timeout 120 sh -c \
         'until curl -fsS --max-time 3 http://127.0.0.1:9200/_cluster/health >/dev/null 2>&1; do sleep 1; done'; then
         docker logs --tail 80 "$search"
