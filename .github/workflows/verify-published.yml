@@ -38,3 +38,6 @@ jobs:
         run: bash tests/release/check.sh self-test
       - name: Verify concurrent claims against PostgreSQL
         run: bash tests/release/check.sh postgres
+      - name: Verify OpenSearch duplicates including a one-hit page
+        timeout-minutes: 10
+        run: bash tests/release/check.sh opensearch
