@@ -4,6 +4,19 @@ Developer preview 0.2.0-alpha.12 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
+## Embedded investigations · v0.3 development preview
+
+Give an authenticated client temporary access to selected reads. A host approval covers repeated calls within a project, resource revision, time limit and budget. The host owns credentials and executes each read. The Go package runs in process with no service setup.
+
+```sh
+go run ./examples/embedded
+go run ./examples/shurongo-investigation
+```
+
+The second command uses Python 3 with SQLite for disposable data and a real MCP stdio client. It diagnoses a failed job, checks the filtered output and prints a private audit path. This branch contains the preview source. The released Python and npm packages still expose the action runtime.
+
+[Quickstart](docs/embedded-sdk.md) · [Swift](docs/integrations/swift.md) · [MCP](docs/integrations/mcp.md) · [Validation and release decision](docs/validation/shurongo-e2e.md)
+
 ## Connect your own tool
 
 Install either SDK and start the bundled runtime with `olonghon-sdk serve --actions ./actions.json` (npm: `npx olonghon-sdk serve --actions ./actions.json`). [Run from pip or npm](docs/http-actions.md#run-from-pip-or-npm)
