@@ -1,5 +1,7 @@
 # MCP investigation
 
+For the combined Swift host and MCP server, see [Run with Claude Code and Codex](local-investigation.md).
+
 From the repository root, with a patched Go toolchain and Python 3 including SQLite, run the complete deterministic client and server.
 
 ```sh

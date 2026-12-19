@@ -1,5 +1,7 @@
 # Swift host and private helper
 
+For the combined Swift host and MCP server, see [Run with Claude Code and Codex](local-investigation.md).
+
 On macOS with the Swift command line tools and Go installed, run from the checkout root.
 
 ```sh

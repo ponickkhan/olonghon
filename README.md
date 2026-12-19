@@ -15,7 +15,7 @@ go run ./examples/shurongo-investigation
 
 The second command uses Python 3 with SQLite for disposable data and a real MCP stdio client. It diagnoses a failed job, checks the filtered output and prints a private audit path. This branch contains the preview source. The released Python and npm packages still expose the action runtime.
 
-[Quickstart](docs/embedded-sdk.md) · [Swift](docs/integrations/swift.md) · [MCP](docs/integrations/mcp.md) · [Validation and release decision](docs/validation/shurongo-e2e.md)
+[Try Claude Code and Codex on macOS](docs/integrations/local-investigation.md) · [Quickstart](docs/embedded-sdk.md) · [Swift](docs/integrations/swift.md) · [MCP](docs/integrations/mcp.md) · [Validation and release decision](docs/validation/shurongo-e2e.md)
 
 ## Connect your own tool
 

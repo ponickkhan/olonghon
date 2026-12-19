@@ -2,7 +2,11 @@
 
 **HOLD for live Shurongo Beta 11 access. GO for isolated integration development.** Candidate version `v0.3.0-alpha.1` after maintainer review. This is a local branch based on `v0.2.0-alpha.12`. No package or tag was published. Shurongo was reviewed read-only. Its installed app, connections, signing configuration and credentials were outside the test.
 
-## What changed
+## Follow-up · combined native test
+
+The [local investigation app](../integrations/local-investigation.md) now runs Swift, MCP and the embedded runtime in one ad-hoc signed macOS bundle. Claude Code and Codex CLI both passed with isolated grants and synthetic records. This supersedes the separate-example and client-test limitations below. The original milestone results remain for comparison. Production signing, real client authentication, native approval and disposable infrastructure tests remain open.
+
+## Original milestone
 
 The existing runtime durably claims one action before dispatch and reconciles uncertain outcomes by provider readback. Repeating that lifecycle for every health poll would store sensitive inputs, write to disk and replay stale answers. The [decision record](../architecture/embedded-sdk-review.md) compares the six deployment options. A new Go runtime authorizes fresh reads. Its caller owns authentication, resource binding, adapters, confirmation and teardown. A private child keeps the Swift host in charge of native reads. The [MCP example](../integrations/mcp.md) uses a separate stdio channel for untrusted data requests.
 
@@ -51,6 +55,7 @@ There is no production security certification. Reads depend on trusted adapters,
 
 - [x] Verify source-only examples, named test suites, dependency checks, packaged legacy flows and isolated teardown.
 - [x] Reproduce the investigation with independent SDK clients and a native disposable host.
-- [ ] Integrate the helper and MCP in one signed native test host with authenticated client binding, native confirmation and immutable resource resolution. Verify sleep, lock, project switch, disconnect and helper replacement on actual supported macOS devices.
+- [x] Combine Swift and MCP and run both signed-in CLI clients against synthetic data.
+- [ ] Verify authenticated client binding, native confirmation and immutable resource resolution in a distribution-signed native host. Verify sleep, lock, project switch, disconnect and helper replacement on actual supported macOS devices.
 - [ ] Exercise the selected AI clients and disposable infrastructure accounts, including read-only database privileges and adapter-level cancellation. Review real result schemas before permitting any customer environment.
 - [ ] Resolve or explicitly accept the first-launch latency miss. Recheck platform distribution, pinned toolchains, release artifacts and security scan on the release commit. Obtain explicit publication authorization.
