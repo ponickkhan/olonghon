@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -23,15 +24,30 @@ type nativeRequest struct {
 	Scope  []embedded.Target `json:",omitempty"`
 	Target *embedded.Target  `json:",omitempty"`
 }
+
+// Supplied by the trusted host over fd 3 only. Client includes the verified
+// process ID. Session randomness is generated independently in openSession.
+type nativeBinding struct{ Actor, Client, Project, Revision string }
+
+func (b *nativeBinding) valid() bool {
+	return b != nil && regexp.MustCompile(`^uid-[0-9]+$`).MatchString(b.Actor) &&
+		regexp.MustCompile(`^(claude|codex)-[1-9][0-9]*$`).MatchString(b.Client) &&
+		regexp.MustCompile(`^[A-F0-9]{8}(-[A-F0-9]{4}){3}-[A-F0-9]{12}$`).MatchString(b.Project) &&
+		regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(b.Revision)
+}
+
 type nativeReply struct {
+	Binding  *nativeBinding
 	ID       int
 	Approved bool
 	Rows     []embedded.Row
 }
 
+const labTTL = 5 * time.Minute
+
 var errHost = errors.New("native fixture unavailable")
 
-func serveNative(parent context.Context, auditDir string) error {
+func serveNative(parent context.Context, auditDir string, lab bool) error {
 	f := os.NewFile(3, "host")
 	if f == nil {
 		return errHost
@@ -43,11 +59,15 @@ func serveNative(parent context.Context, auditDir string) error {
 	}
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return runNative(ctx, conn, os.Stdin, os.Stdout, auditDir)
+	return runNative(ctx, conn, os.Stdin, os.Stdout, auditDir, lab)
 }
 
-func runNative(parent context.Context, conn net.Conn, in io.ReadCloser, out io.WriteCloser, auditDir string) error {
-	ctx, stop := context.WithTimeout(parent, 30*time.Minute)
+func runNative(parent context.Context, conn net.Conn, in io.ReadCloser, out io.WriteCloser, auditDir string, lab bool) error {
+	lifetime := 30 * time.Minute
+	if lab {
+		lifetime = labTTL
+	}
+	ctx, stop := context.WithTimeout(parent, lifetime)
 	defer stop()
 	defer conn.Close()
 	replies := make(chan nativeReply)
@@ -110,9 +130,18 @@ func runNative(parent context.Context, conn net.Conn, in io.ReadCloser, out io.W
 	if err != nil || !response.Approved || response.Rows != nil {
 		return errHost
 	}
-	r, w, g, err := openSession(auditDir, "swift", func(call context.Context, t embedded.Target) ([]embedded.Row, error) {
+	app := "swift"
+	if lab {
+		if !response.Binding.valid() {
+			return errHost
+		}
+		app = "shurongo-lab"
+	} else if response.Binding != nil {
+		return errHost
+	}
+	r, w, g, err := openSession(auditDir, app, response.Binding, func(call context.Context, t embedded.Target) ([]embedded.Row, error) {
 		reply, err := exchange(call, nativeRequest{Target: &t})
-		if err != nil || reply.Approved || len(reply.Rows) != 1 {
+		if err != nil || reply.Approved || reply.Binding != nil || len(reply.Rows) != 1 {
 			return nil, errHost
 		}
 		return reply.Rows, nil

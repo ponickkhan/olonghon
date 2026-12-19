@@ -16,10 +16,11 @@ import (
 
 // Use separate streams to ensure MCP cannot authorize its own host callbacks.
 func TestNativeBoundary(t *testing.T) {
-	for _, mode := range []string{"denied", "bad_approval_id", "wrong_response", "disconnect", "cancel", "parallel"} {
+	for _, mode := range []string{"denied", "bad_approval_id", "missing_identity", "bound", "wrong_response", "disconnect", "cancel", "parallel"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
+			lab := mode == "missing_identity" || mode == "bound"
 			dir := filepath.Join(t.TempDir(), "audit")
 			host, priv := net.Pipe()
 			defer host.Close()
@@ -29,7 +30,7 @@ func TestNativeBoundary(t *testing.T) {
 			host.SetDeadline(limit)
 			agent.SetDeadline(limit)
 			done := make(chan error, 1)
-			go func() { defer public.Close(); done <- runNative(ctx, priv, public, public, dir) }()
+			go func() { defer public.Close(); done <- runNative(ctx, priv, public, public, dir, lab) }()
 			wait := func() error {
 				select {
 				case err := <-done:
@@ -53,11 +54,15 @@ func TestNativeBoundary(t *testing.T) {
 			if mode == "bad_approval_id" {
 				id++
 			}
-			if err := output.Encode(nativeReply{ID: id, Approved: mode != "denied"}); err != nil {
+			var binding *nativeBinding
+			if mode == "bound" {
+				binding = &nativeBinding{"uid-501", "claude-23", "D3729C4B-2000-4111-8333-1234567890AB", "aabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccdd"}
+			}
+			if err := output.Encode(nativeReply{ID: id, Binding: binding, Approved: mode != "denied"}); err != nil {
 				t.Fatal(err)
 			}
 			path := filepath.Join(dir, "events.json")
-			if mode == "bad_approval_id" || mode == "denied" {
+			if mode == "bad_approval_id" || mode == "denied" || mode == "missing_identity" {
 				if wait() == nil {
 					t.Fatal("invalid approval accepted")
 				}
@@ -90,6 +95,13 @@ func TestNativeBoundary(t *testing.T) {
 				if err := input.Decode(&cb); err != nil || cb.ID != i+2 || cb.Target == nil || cb.Scope != nil {
 					t.Fatalf("callback %v %v", cb, err)
 				}
+				if binding != nil {
+					if cb.Target.Project != binding.Project || cb.Target.Revision != binding.Revision {
+						t.Fatal("unbound target")
+					}
+					cb.Target.Project = "north"
+					cb.Target.Revision = "r1"
+				}
 				j := slices.IndexFunc(tools, func(d diagnostic) bool { return d.target == *cb.Target })
 				if j < 0 {
 					t.Fatal("unknown target")
@@ -111,14 +123,14 @@ func TestNativeBoundary(t *testing.T) {
 			for range count {
 				select {
 				case ok := <-results:
-					if ok != (mode == "parallel") {
+					if ok != (mode == "parallel" || mode == "bound") {
 						t.Fatalf("unexpected delivery %v", ok)
 					}
 				case <-ctx.Done():
 					t.Fatal("client stalled")
 				}
 			}
-			if mode == "parallel" {
+			if mode == "parallel" || mode == "bound" {
 				session.Close()
 			}
 			wait()
@@ -132,10 +144,54 @@ func TestNativeBoundary(t *testing.T) {
 				t.Fatal(e)
 			}
 			for _, ev := range e[1 : len(e)-2] {
-				if (ev.Bytes > 0) != (mode == "parallel") {
+				if (ev.Bytes > 0) != (mode == "parallel" || mode == "bound") {
 					t.Fatal(ev)
 				}
 			}
 		})
+	}
+}
+
+func TestLabSessionLimits(t *testing.T) {
+	b := nativeBinding{"uid-501", "codex-42", "D3729C4B-2000-4111-8333-1234567890AB", "aabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccdd"}
+	for _, bad := range []nativeBinding{
+		{"", b.Client, b.Project, b.Revision},
+		{b.Actor, "client-controlled", b.Project, b.Revision},
+		{b.Actor, b.Client, "north", b.Revision},
+		{b.Actor, b.Client, b.Project, "changed"},
+	} {
+		if bad.valid() {
+			t.Fatal("invalid binding accepted")
+		}
+	}
+	n := 0
+	r, w, g, err := openSession("", "shurongo-lab", &b, func(context.Context, embedded.Target) ([]embedded.Row, error) {
+		n++
+		return []embedded.Row{tools[0].row}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if w.Client != b.Client || w.Actor != b.Actor || w.Project != b.Project || g.Limits.Bytes != 3072 || g.Expires.Sub(g.Created) != 5*time.Minute {
+		t.Fatal("approval mismatch")
+	}
+	read := func(who embedded.Identity, target embedded.Target) string {
+		return r.Execute(t.Context(), who, g.ID, target).Decision.Reason
+	}
+	other := w
+	other.Client = "claude-42"
+	changed := g.Scope[0]
+	changed.Revision = "changed"
+	if read(other, g.Scope[0]) != "context_changed" || read(w, changed) != "outside_policy" || n != 0 {
+		t.Fatal("identity or resource change allowed")
+	}
+	for range 3 {
+		if read(w, g.Scope[0]) != "authorized" {
+			t.Fatal("unexpected denial")
+		}
+	}
+	if read(w, g.Scope[0]) != "budget_exhausted" || n != 3 {
+		t.Fatal("fourth dispatch")
 	}
 }

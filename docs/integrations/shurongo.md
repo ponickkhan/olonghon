@@ -10,3 +10,9 @@ Status: fixture reference only. The native application remains a separate projec
 6. Revoke on disconnect, account or project change, lock, sleep, quit and helper exit. Revoke before accepting input after wake. Auto-reconnected tunnels cannot renew authority. Drain adapter work, clear temporary results and check snapshot errors. If appropriate, send only safe event codes to Activity.
 
 Run `go run ./examples/shurongo-investigation` to exercise the synthetic host and `sh examples/shurongo-investigation/swift-demo.sh` to test the native boundary. Run `./examples/shurongo-investigation/local-app.sh both` for the [combined macOS test with Claude Code and Codex](local-investigation.md). A signed, end-to-end Shurongo build with native UI and disposable SSH/database accounts remains a separate acceptance gate.
+
+## Beta 11 disposable host
+
+The separate Shurongo development build starts this checkout's helper in `shurongo-lab` mode. After local process verification and an AppKit decision, the private descriptor 3 response supplies a Binding with Actor (local UID), Client (verified CLI kind and PID), Project (UUID) and Revision (connection fingerprint). A missing or invalid binding prevents startup. The host validates the actual process. The helper validates syntax and applies the host's binding to its internal grant and every target. Never accept these fields from tool arguments. The ordinary native fixture keeps its own isolated mode.
+
+This narrower grant permits three requests, 3 KiB of filtered rows and five minutes. The local test used real Claude Code and Codex sessions over a temporary OpenSSH client connection to a loopback SSH appliance, with synthetic data. The test build exercised Allow once and Deny automatically. The manual build requires an operator. See `docs/Olonghon.md` in the Shurongo development checkout for commands and limitations. This is separate from the installed application.

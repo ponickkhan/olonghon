@@ -34,12 +34,7 @@ def check_audit(path):
     return events[0]["Session"]
 
 
-def run(root, name):
-    folder = Path(tempfile.mkdtemp(prefix=name+"-", dir=root))
-    work = folder / "empty"
-    work.mkdir(mode=0o700)
-    app = str(root / "Investigation.app/Contents/MacOS/Investigation")
-    args = ["--approve-fixture", str(folder / "audit")]
+def client_command(name, app, args):
     if name == "claude":
         config = {"mcpServers": {"olonghon": {"command": app, "args": args}}}
         cmd = ["claude", "--restricted", "--strict-mcp-config", "--mcp-config", json.dumps(config),
@@ -51,7 +46,17 @@ def run(root, name):
                "--disable", "plugins", "--disable", "multi_agent", "-c", 'web_search="disabled"',
                "-c", "mcp_servers.olonghon.command="+json.dumps(app),
                "-c", "mcp_servers.olonghon.args="+json.dumps(args),
-               "-c", "mcp_servers.olonghon.required=true", "--color", "never", PROMPT]
+               "-c", "mcp_servers.olonghon.required=true", "-c", "mcp_servers.olonghon.startup_timeout_sec=60", "--color", "never", PROMPT]
+    return cmd
+
+
+def run(root, name):
+    folder = Path(tempfile.mkdtemp(prefix=name+"-", dir=root))
+    work = folder / "empty"
+    work.mkdir(mode=0o700)
+    app = str(root / "Investigation.app/Contents/MacOS/Investigation")
+    args = ["--approve-fixture", str(folder / "audit")]
+    cmd = client_command(name, app, args)
     print(f"Running {name} in {folder}", flush=True)
     result = subprocess.run(cmd, cwd=work, stdin=subprocess.DEVNULL, capture_output=True,
                             text=True, timeout=150)

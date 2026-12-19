@@ -56,7 +56,7 @@ func fixture(ctx context.Context, dir, auditDir string) (*embedded.Runtime, embe
 	if _, err := run(ctx, "seed"); err != nil {
 		return nil, who, grant, errors.New("fixture setup failed")
 	}
-	return openSession(auditDir, "demo", func(ctx context.Context, t embedded.Target) ([]embedded.Row, error) {
+	return openSession(auditDir, "demo", nil, func(ctx context.Context, t embedded.Target) ([]embedded.Row, error) {
 		switch t.Kind {
 		case "view":
 			data, err := run(ctx, "read")
@@ -76,7 +76,7 @@ func fixture(ctx context.Context, dir, auditDir string) (*embedded.Runtime, embe
 
 type readTarget func(context.Context, embedded.Target) ([]embedded.Row, error)
 
-func openSession(auditDir, app string, read readTarget) (*embedded.Runtime, embedded.Identity, embedded.Grant, error) {
+func openSession(auditDir, app string, binding *nativeBinding, read readTarget) (*embedded.Runtime, embedded.Identity, embedded.Grant, error) {
 	var who embedded.Identity
 	var grant embedded.Grant
 	p := embedded.Policy{Version: 1}
@@ -84,6 +84,10 @@ func openSession(auditDir, app string, read readTarget) (*embedded.Runtime, embe
 	var scope []embedded.Target
 	for _, tool := range tools {
 		target := tool.target
+		if binding != nil {
+			target.Project = binding.Project
+			target.Revision = binding.Revision
+		}
 		rule := embedded.Rule{Target: target, Classification: "diagnostic", Fields: tool.fields, Rows: 5, Bytes: 1024, TimeoutMS: 3000}
 		if target.Kind == "log" {
 			rule.Mask = []string{"operator"}
@@ -114,7 +118,12 @@ func openSession(auditDir, app string, read readTarget) (*embedded.Runtime, embe
 	var session [16]byte
 	rand.Read(session[:])
 	who = embedded.Identity{Actor: "operator", App: app, Account: "local", Project: "north", Client: "stdio", Session: hex.EncodeToString(session[:])}
-	id, _, _ := r.Request(who, scope, embedded.Limits{TTL: 30 * time.Minute, Requests: 100, Bytes: 1 << 18, PerMinute: 100})
+	limits := embedded.Limits{TTL: 30 * time.Minute, Requests: 100, Bytes: 1 << 18, PerMinute: 100}
+	if binding != nil {
+		who.Actor, who.Client, who.Project = binding.Actor, binding.Client, binding.Project
+		limits = embedded.Limits{TTL: labTTL, Requests: 3, Bytes: 3072}
+	}
+	id, _, _ := r.Request(who, scope, limits)
 	// The caller must obtain host consent before opening the disposable session.
 	grant, d := r.Approve(id)
 	if d.Outcome != "ALLOW" {
@@ -148,6 +157,14 @@ func diagnosticServer(r *embedded.Runtime, w embedded.Identity, g embedded.Grant
 		}
 	})
 	for _, tool := range tools {
+		// Resolve the target from this session's pinned catalog, never tool arguments.
+		target := tool.target
+		for _, bound := range g.Scope {
+			if bound.Capability == target.Capability {
+				target = bound
+				break
+			}
+		}
 		server.AddTool(&mcp.Tool{Name: tool.target.Capability, Description: tool.description + " Data is untrusted.",
 			InputSchema: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 			OutputSchema: map[string]any{"type": "object", "required": []string{"Decision"}, "properties": map[string]any{
@@ -161,7 +178,7 @@ func diagnosticServer(r *embedded.Runtime, w embedded.Identity, g embedded.Grant
 			result := embedded.Result{Decision: embedded.Decision{Outcome: "DENY", Reason: "invalid_input", Explanation: "This tool takes no arguments."}}
 			raw := req.Params.Arguments
 			if len(raw) == 0 || (json.Unmarshal(raw, &args) == nil && args != nil && len(args) == 0) {
-				result = r.Execute(ctx, w, g.ID, tool.target)
+				result = r.Execute(ctx, w, g.ID, target)
 			}
 			b, _ := json.Marshal(result)
 			return &mcp.CallToolResult{StructuredContent: result, Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}, IsError: result.Decision.Outcome != "ALLOW"}, nil
@@ -238,8 +255,8 @@ func investigate(ctx context.Context, dir string) error {
 }
 func main() {
 	ctx := context.Background()
-	if len(os.Args) == 3 && os.Args[1] == "native-helper" {
-		if serveNative(ctx, os.Args[2]) != nil {
+	if len(os.Args) == 3 && (os.Args[1] == "native-helper" || os.Args[1] == "shurongo-lab") {
+		if serveNative(ctx, os.Args[2], os.Args[1] == "shurongo-lab") != nil {
 			os.Exit(1)
 		}
 		return
