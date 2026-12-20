@@ -4,6 +4,17 @@ Developer preview 0.2.0-alpha.12 · MIT
 
 Olonghon mediates actions proposed by AI agents. The host registers an action contract and a deterministic authorization policy. The runtime journals the approved input before dispatch and checks the provider’s record before reporting success. Any client can submit an intent over REST.
 
+## Olonghon in Shurongo
+
+[Shurongo](https://github.com/ponickkhan/Shurongo) ships an Olonghon-based MCP bridge in its macOS SSH app. In this sample project, Claude Code or Codex can find a production worker without interrupting you. Reading its logs requires approval on your Mac. Restarting it stays blocked.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/integrations/shurongo/approval-light.png">
+  <img src="docs/integrations/shurongo/approval.png" width="480" alt="Shurongo asks whether Codex may read the last 20 lines from the production invoice worker, with Allow once and Deny options.">
+</picture>
+
+[Follow the request through Go and Swift](docs/integrations/shurongo/README.md) · [Run the bridge tests locally](docs/integrations/shurongo/README.md#run-the-bridge-tests-locally) · [Try the walkthrough](https://ponickkhan.github.io/Shurongo/#new)
+
 ## Connect your own tool
 
 Install either SDK and start the bundled runtime with `olonghon-sdk serve --actions ./actions.json` (npm: `npx olonghon-sdk serve --actions ./actions.json`). [Run from pip or npm](docs/http-actions.md#run-from-pip-or-npm)
